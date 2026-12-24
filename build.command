@@ -9,7 +9,7 @@ if grep -qs kAXTrustedCheckOptionTargetBundleIdentifier "$axHeader"; then
     flags+=(-D HAS_AX_TARGET)
 fi
 if [[ "${1:-}" == "--test" ]]; then
-    swiftc "${flags[@]}" Sources/Indicator.swift Sources/Options.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
+    swiftc "${flags[@]}" Sources/Indicator.swift Sources/Options.swift Sources/Tracking.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
     .build/tests
     exit
 fi
@@ -33,6 +33,7 @@ if [[ -f "$binary" && -f .build/last-build ]] &&
     exit
 fi
 stage=$(mktemp -d "$PWD/.build/build.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
 target="$stage/MacDockDots.app"
 mkdir -p "$target/Contents/MacOS" "$target/Contents/Resources"
 cp Resources/AppIcon.icns "$target/Contents/Resources/"
@@ -45,17 +46,24 @@ if [[ "$identity" != "-" ]]; then
 fi
 codesign "${signFlags[@]}" "$target"
 codesign --verify --strict "$target"
-# Sign the staged app before replacing the local build. Keep the old build
-# available if signing fails or moving the new application fails.
-if [[ -e "$app" ]]; then
-    mv "$app" "$stage/previous.app"
-fi
-if ! mv "$target" "$app"; then
-    if [[ -d "$stage/previous.app" ]]; then mv "$stage/previous.app" "$app"; fi
-    exit 1
-fi
-if [[ -d "$stage/previous.app" ]]; then
-    mv "$stage/previous.app" "$stage/previous.bundle-backup"
+# Login item bookmarks can follow a moved .app into the staging directory.
+# Atomically swap only Contents, keeping the registered directory in place.
+if [[ -e "$app" || -L "$app" ]]; then
+    if [[ -L "$app" || -L "$app/Contents" || ! -d "$app/Contents" ]] ||
+       [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != local.macdockdots.app ]]; then
+        echo "기존 앱의 식별자 또는 위치를 확인할 수 없어 교체하지 않았습니다." >&2
+        exit 1
+    fi
+    swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" -e '
+        import Darwin
+        let paths = CommandLine.arguments
+        if renamex_np(paths[1], paths[2], UInt32(RENAME_SWAP)) != 0 {
+            perror("MacDockDots Contents swap")
+            exit(1)
+        }
+    ' "$app/Contents" "$target/Contents"
+else
+    mv "$target" "$app"
 fi
 { printf '%s\n' "$fingerprint"; shasum -a 256 "$binary"; } > .build/last-build
 echo "빌드 완료  $app"

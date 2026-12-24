@@ -7,6 +7,7 @@ app=MacDockDots.app
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 name="MacDockDots-$version-$(uname -m)"
 stage=$(mktemp -d "$PWD/.build/installer.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/volume"
 ditto --norsrc "$app" "$stage/volume/$app"
 ln -s /Applications "$stage/volume/Applications"

@@ -58,9 +58,9 @@ actor DockReader {
         return !active.isEmpty
     }
 
-    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String: String], force: Bool) -> Observation {
+    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String: String], force: Bool, discoveryInterval: Double) -> Observation {
         let now = ProcessInfo.processInfo.systemUptime
-        if force || pid != lastPID || targets.isEmpty || now - lastDiscovery >= 1.2 {
+        if force || pid != lastPID || targets.isEmpty || now - lastDiscovery >= discoveryInterval {
             guard discover(pid, running: running) else { return .unavailable }
             lastPID = pid
             lastDiscovery = now
@@ -137,7 +137,7 @@ final class Overlay {
     }
 
     func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
-              apps: [Focus], front: Focus?, restyle: Bool) {
+              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?, bridgeJump: Bool) {
         guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
               apps.count == row.icons.count else { return }
         let frame = row.panelFrame(primaryHeight: primary.frame.height)
@@ -149,19 +149,52 @@ final class Overlay {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        if let previous, !layers.isEmpty {
+            let old = layers
+            let keep = Set(previous.compactMap { $0 })
+            for i in old.indices where !keep.contains(i) {
+                old[i].mask.removeFromSuperlayer()
+                old[i].dot.removeFromSuperlayer()
+            }
+            layers = previous.map { index in
+                if let index, old.indices.contains(index) { return old[index] }
+                return (makeLayer(), makeLayer())
+            }
+        }
         while layers.count > apps.count {
             let old = layers.removeLast()
             old.dot.removeFromSuperlayer()
             old.mask.removeFromSuperlayer()
         }
         while layers.count < apps.count { layers.append((makeLayer(), makeLayer())) }
+        let canvas = row.canvas
+        let visible = panel.isVisible
         for i in layers.indices {
             let (mask, dot) = layers[i]
             let icon = row.icons[i]
-            let point = row.edge.center(of: icon, on: row.screen, inset: inset)
-            let original = row.edge.center(of: icon, on: row.screen, inset: native)
-            dot.position = row.local(point)
-            mask.position = row.local(original)
+            let horizontal = row.edge == .bottom
+            let along = horizontal ? icon.midX - canvas.minX : canvas.maxY - icon.midY
+            let position = horizontal ? CGPoint(x: along, y: inset)
+                : CGPoint(x: row.edge == .left ? inset : canvas.width - inset, y: along)
+            if dot.position != position {
+                let old = dot.position
+                let delta = horizontal ? abs(old.x - position.x) : abs(old.y - position.y)
+                // Only bridge a discrete jump during a Dock rearrangement.
+                // Continuous movement is driven directly by the display link.
+                if bridgeJump && visible && !dot.bounds.isEmpty && (6...80).contains(delta) {
+                    let animation = CABasicAnimation(keyPath: "position")
+                    animation.fromValue = dot.presentation()?.position ?? old
+                    animation.toValue = position
+                    animation.duration = 0.075
+                    animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    dot.add(animation, forKey: "position")
+                } else if dot.animation(forKey: "position") != nil {
+                    dot.removeAnimation(forKey: "position")
+                }
+                dot.position = position
+            }
+            mask.position = horizontal ? CGPoint(x: along, y: native)
+                : CGPoint(x: row.edge == .left ? native : canvas.width - native, y: along)
             if applyStyle {
                 let style = Mark(active: active == i, edge: row.edge, ink: appearance.ink,
                                  options: options, hasFocus: front != nil)

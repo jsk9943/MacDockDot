@@ -1,0 +1,138 @@
+// Headless adapters for the comparative benchmark. Never linked into the app.
+import AppKit
+import QuartzCore
+
+final class ReplayControls {
+    final class Model {
+        var changed: () -> Void = {}
+        let options = DotOptions()
+        var native: CGFloat = 8
+    }
+    let model = Model()
+    var changed: () -> Void = {}
+    var paused = false
+    var needsRefresh = false
+    func showPreferences() {}
+    func showSetup() {}
+    func refresh(ax: Bool, screen: Bool) {}
+    func report(_ status: String) {}
+}
+
+enum Replay {
+    static let workspace = NotificationCenter()
+    static let allowed = true
+    static let scenario = CommandLine.arguments[1]
+    static let seconds = Double(CommandLine.arguments[2])!
+    static var start = 0.0
+    static var reads = 0, samples = 0, draws = 0, hides = 0, ticks = 0
+    static let base = (0...20).map { Focus(path: "/Test/Item\($0).app", bundleID: "example.item\($0)") }
+    static let image: CGImage = {
+        let context = CGContext(data: nil, width: 2016, height: 44, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(gray: 0.25, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 2016, height: 44))
+        return context.makeImage()!
+    }()
+
+    static func captureImage(in rect: CGRect) async throws -> CGImage {
+        samples += 1
+        return image.cropping(to: CGRect(origin: .zero, size: CGSize(width: rect.width * 2, height: 44)))!
+    }
+
+    static func usage() -> (cpu: Double, rss: Double) {
+        var r = rusage()
+        precondition(getrusage(RUSAGE_SELF, &r) == 0)
+        let cpu = Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) +
+                  Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6
+        return (cpu, Double(r.ru_maxrss) / 1048576)
+    }
+}
+
+actor ReplayReader {
+    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String:String], force: Bool, discoveryInterval: Double = 1.2) -> Observation {
+        Replay.reads += 1
+        let t = max(0, ProcessInfo.processInfo.systemUptime - Replay.start - 0.5)
+        let cycle = Int(t)
+        let phase = min(1, (t - Double(cycle)) / 0.32)
+        let adding = cycle % 2 == 0
+        let amount = Replay.scenario == "idle" ? 0 : adding ? phase : 1 - phase
+        let n = amount > 0 ? 21 : 20
+        var icons = [CGRect]()
+        for i in 0..<n {
+            icons.append(CGRect(x: 250 + 48 * Double(i) - 24 * amount, y: 850, width: 48, height: 48))
+        }
+        let row = DockRow(screen: screens[0], edge: edge, icons: icons)
+        return .visible(row, Array(Replay.base.prefix(n)))
+    }
+}
+
+final class ReplayPanel {
+    var isVisible = false
+    let backingScaleFactor: CGFloat = 2
+    var frame = CGRect.zero
+    func setFrame(_ value: CGRect, display: Bool) { frame = value }
+    func orderFrontRegardless() { isVisible = true }
+    func orderOut(_ sender: Any?) { isVisible = false; Replay.hides += 1 }
+}
+
+struct ReplayScreen {
+    static let screens = [ReplayScreen()]
+    let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    func displayLink(target: AnyObject, selector: Selector) -> ReplayLink {
+        ReplayLink(target: target, selector: selector)
+    }
+}
+
+final class ReplayLink {
+    let target: AnyObject
+    let selector: Selector
+    var timer: Timer?
+    var preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+    init(target: AnyObject, selector: Selector) { self.target = target; self.selector = selector }
+    func add(to loop: RunLoop, forMode mode: RunLoop.Mode) {
+        let t = Timer(timeInterval: 1 / Double(preferredFrameRateRange.maximum), target: target,
+                      selector: selector, userInfo: nil, repeats: true)
+        timer = t
+        loop.add(t, forMode: mode)
+    }
+    func invalidate() { timer?.invalidate() }
+}
+
+@main enum ReplayMain {
+    @MainActor static func main() {
+        _ = NSApplication.shared
+        let app = AppDelegate()
+        Replay.start = .infinity
+        app.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+        let epoch = Date()
+        Replay.start = ProcessInfo.processInfo.systemUptime
+        Replay.reads = 0; Replay.samples = 0; Replay.draws = 0; Replay.hides = 0; Replay.ticks = 0
+        if Replay.scenario != "idle" {
+            for i in 0..<Int(Replay.seconds) {
+                let launch = i % 2 == 0
+                func schedule(_ event: Notification.Name, _ offset: Double) {
+                    // Use absolute fire dates. Dispatch asyncAfter may coalesce
+                    // distant deadlines beyond the entire simulated animation.
+                    let date = epoch.addingTimeInterval(Double(i) + offset)
+                    let timer = Timer(fire: date, interval: 0, repeats: false) { _ in
+                        Replay.workspace.post(name: event, object: nil)
+                    }
+                    RunLoop.main.add(timer, forMode: .common)
+                }
+                if launch { schedule(NSWorkspace.willLaunchApplicationNotification, 0.48) }
+                schedule(launch ? NSWorkspace.didLaunchApplicationNotification : NSWorkspace.didTerminateApplicationNotification,
+                         launch ? 0.60 : 0.50)
+            }
+        }
+        let before = Replay.usage()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: Replay.seconds))
+        let elapsed = ProcessInfo.processInfo.systemUptime - Replay.start
+        let after = Replay.usage()
+        let pct = (after.cpu - before.cpu) / elapsed * 100
+        print(String(format: "%@,%.3f,%.4f,%.2f,%d,%d,%d,%d,%d", Replay.scenario, elapsed, pct, after.rss,
+                     Replay.ticks, Replay.reads, Replay.samples, Replay.draws, Replay.hides))
+        withExtendedLifetime(app) {}
+    }
+}
