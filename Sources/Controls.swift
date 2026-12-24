@@ -11,11 +11,8 @@ final class Controls: NSObject {
     let model = SettingsModel()
     private var preferencesPanel: NSPanel?
     private var maintenancePanel: NSPanel?
-    private let access = NSButton(title: "손쉬운 사용 허용…", target: nil, action: #selector(grantAX))
-    private let capture = NSButton(title: "화면 기록 허용…", target: nil, action: #selector(grantCapture))
-    private let help = NSTextField(wrappingLabelWithString: "")
+    private let guide = PermissionGuide()
     private var panel: NSPanel?
-    private var settingsFailed = false
     private(set) var paused = false
     var changed: () -> Void = {}
 
@@ -23,9 +20,7 @@ final class Controls: NSObject {
         super.init()
         model.manage = { [weak self] in self?.showMaintenance() }
         model.setLogin = { [weak self] enabled in self?.changeLogin(enabled) }
-        let icon = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: "MacDockDots")
-        icon?.isTemplate = true
-        item.button?.image = icon
+        item.button?.image = AppArtwork.menuIcon()
         item.button?.toolTip = "MacDockDots"
         let menu = NSMenu()
         menu.addItem(status)
@@ -176,7 +171,7 @@ final class Controls: NSObject {
             do {
                 try await Task.detached { try service.reset() }.value
                 showSetup()
-                if service == .dock { grantAX() } else { grantCapture() }
+                if guide.progress.next == service { openSettings(service) }
             } catch {
                 showMessage("권한 등록을 초기화하지 못했습니다", "시스템 설정에서 MacDockDots 항목만 제거한 뒤 다시 추가하세요. 'Finder에서 앱 보기'로 실행 중인 파일을 찾을 수 있습니다.")
                 showSetup()
@@ -188,83 +183,48 @@ final class Controls: NSObject {
 
     @objc func showSetup() {
         if panel == nil {
-            let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 436, height: 334),
+            let host = NSHostingView(rootView: PermissionGuideView(
+                guide: guide,
+                open: { [weak self] in self?.openSettings($0) },
+                reveal: { [weak self] in self?.revealApp() },
+                restart: { [weak self] in self?.relaunch() },
+                repair: { [weak self] in self?.offerRepair() },
+                close: { [weak self] in self?.panel?.close() }
+            ))
+            let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "MacDockDots"
+            window.title = "MacDockDots 권한 안내"
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
-            let title = NSTextField(labelWithString: "두 가지 권한을 허용하면 바로 시작합니다")
-            title.font = .systemFont(ofSize: 20, weight: .semibold)
-            title.frame = NSRect(x: 24, y: 278, width: 390, height: 30)
-            let description = NSTextField(wrappingLabelWithString:
-                "손쉬운 사용으로 실행 중인 앱의 위치를 확인합니다. 화면 기록으로 Dock 가장자리의 밝기를 읽습니다. 화면 이미지는 저장하거나 전송하지 않습니다.")
-            description.frame = NSRect(x: 24, y: 209, width: 388, height: 62)
-            for (i, button) in [access, capture].enumerated() {
-                button.frame = NSRect(x: 18 + 203 * i, y: 167, width: 194, height: 36)
-                button.target = self
-            }
-            help.frame = NSRect(x: 24, y: 82, width: 388, height: 76)
-            help.textColor = .secondaryLabelColor
-            let close = NSButton(title: "닫기", target: window, action: #selector(NSWindow.performClose(_:)))
-            close.frame = NSRect(x: 326, y: 12, width: 92, height: 32)
-            let restart = NSButton(title: "앱 다시 실행", target: self, action: #selector(relaunch))
-            restart.frame = NSRect(x: 18, y: 12, width: 130, height: 32)
-            let locate = NSButton(title: "Finder에서 앱 보기", target: self, action: #selector(revealApp))
-            locate.frame = NSRect(x: 144, y: 12, width: 155, height: 32)
-            let repair = NSButton(title: "권한 등록 복구…", target: self, action: #selector(offerRepair))
-            repair.frame = NSRect(x: 18, y: 49, width: 140, height: 30)
-            let hint = NSTextField(labelWithString: "업데이트 후 권한이 인식되지 않을 때")
-            hint.font = .systemFont(ofSize: 11)
-            hint.textColor = .secondaryLabelColor
-            hint.frame = NSRect(x: 162, y: 56, width: 256, height: 18)
-            for view in [title, description, access, capture, help, close, restart, locate, repair, hint] {
-                window.contentView?.addSubview(view)
-            }
-            window.center()
+            window.contentView = host
             panel = window
         }
+        guard let panel else { return }
+        guide.stop(panel)
+        panel.center()
         refresh(ax: DockAccess.allowed(), screen: CGPreflightScreenCaptureAccess())
         NSApp.activate(ignoringOtherApps: true)
-        panel?.makeKeyAndOrderFront(nil)
+        panel.makeKeyAndOrderFront(nil)
     }
 
     func refresh(ax: Bool, screen: Bool) {
         if preferencesPanel?.isVisible == true { model.refreshLogin() }
-        access.isEnabled = !ax
-        access.title = ax ? "✓ 손쉬운 사용 허용됨" : "손쉬운 사용 허용…"
-        capture.isEnabled = !screen
-        capture.title = screen ? "✓ 화면 기록 허용됨" : "화면 기록 허용…"
-        if ax && screen {
-            settingsFailed = false
-            help.stringValue = "설정이 끝났습니다. 이 창을 닫아도 계속 작동합니다. 크기와 위치는 메뉴 막대의 ◐ 아이콘에서 조절하세요."
-        } else if settingsFailed {
-            help.stringValue = "시스템 설정을 열 수 없습니다. 개인정보 보호 및 보안에서 직접 MacDockDots를 추가하세요. 아래 버튼으로 실행 중인 앱의 위치를 확인할 수 있습니다."
-        } else if !ax {
-            if #available(macOS 27.3, *) {
-                help.stringValue = "개인정보 보호 및 보안 → 시스템 및 앱 보호 기능 오버라이드에서 +를 눌러 MacDockDots를 추가하세요. 제어할 앱을 선택할 수 있으면 Dock을 선택하세요."
-            } else {
-                help.stringValue = "개인정보 보호 및 보안에서 MacDockDots의 손쉬운 사용을 켜세요. 목록에 없다면 +를 눌러 실행 중인 앱을 추가하세요."
-            }
-        } else {
-            help.stringValue = "화면 및 시스템 오디오 녹음에서 MacDockDots의 화면 기록을 켜세요. 이미 허용하셨다면 앱 다시 실행을 눌러 주세요."
-        }
+        if let panel { guide.refresh(dock: ax, screen: screen, window: panel) }
     }
 
     @objc private func revealApp() {
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
-    @objc private func grantAX() {
-        settingsFailed = !DockAccess.request(open: { NSWorkspace.shared.open($0) }) {
-            _ = DockAccess.allowed(prompt: true)
-        }
-        refresh(ax: DockAccess.allowed(), screen: CGPreflightScreenCaptureAccess())
-    }
-
-    @objc private func grantCapture() {
-        settingsFailed = false
-        if !CGRequestScreenCaptureAccess() {
-            settingsFailed = !NSWorkspace.shared.open(DockAccess.screen) && !NSWorkspace.shared.open(DockAccess.privacy)
+    private func openSettings(_ service: PrivacyRepair) {
+        guard let panel else { return }
+        guide.start(panel, service: service)
+        if service == .dock {
+            guide.failed = !DockAccess.request(open: { NSWorkspace.shared.open($0) }) {
+                _ = DockAccess.allowed(prompt: true)
+            }
+        } else if !CGRequestScreenCaptureAccess() {
+            guide.failed = !NSWorkspace.shared.open(DockAccess.screen) && !NSWorkspace.shared.open(DockAccess.privacy)
         }
         refresh(ax: DockAccess.allowed(), screen: CGPreflightScreenCaptureAccess())
     }
