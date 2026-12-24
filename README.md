@@ -10,7 +10,7 @@ Dock 배경이 어두우면 흰 점을, 밝으면 검은 점을 표시해 실행
 
 Apple Silicon(M 시리즈) Mac과 macOS 15.2 이상에서 사용할 수 있습니다. 설치용 DMG에는 실행 앱이 들어 있으며 Xcode가 필요 없습니다.
 
-1. 다운로드 [MacDockDots.dmg 다운로드](https://github.com/jsk9943/MacDockDot/releases/download/MacDockDots/MacDockDots-1.4.2-arm64.dmg)
+1. [MacDockDots.dmg 다운로드](https://github.com/jsk9943/MacDockDot/releases/download/MacDockDots/MacDockDots-1.4.2-arm64.dmg)
 
 2. 열린 창에서 **MacDockDots.app**을 **Applications(응용 프로그램)** 폴더로 끌어 놓습니다. 복사가 끝나면 Finder에서 설치 디스크를 추출합니다.
 3. **응용 프로그램 → MacDockDots**를 열고 **Dock 접근 설정 열기**를 누릅니다. 시스템 설정에서 MacDockDots를 켜고, 제어할 앱을 물으면 **앱 선택 → Dock**을 선택하세요.
