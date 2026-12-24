@@ -1,0 +1,105 @@
+import Foundation
+
+struct TrackingPolicy: Equatable {
+    let constrained: Bool
+
+    init(lowPower: Bool, thermal: ProcessInfo.ThermalState, memory: UInt64, cores: Int, slowReads: Bool) {
+        constrained = lowPower || thermal == .serious || thermal == .critical ||
+            memory <= 8 * 1024 * 1024 * 1024 || cores <= 6 || slowReads
+    }
+
+    static func current(slowReads: Bool) -> TrackingPolicy {
+        let info = ProcessInfo.processInfo
+        return TrackingPolicy(lowPower: info.isLowPowerModeEnabled, thermal: info.thermalState,
+                              memory: info.physicalMemory, cores: info.activeProcessorCount, slowReads: slowReads)
+    }
+
+    var fps: Int { constrained ? 30 : 60 }
+    var sampleInterval: Double { constrained ? 5 : 3 }
+    var idleInterval: Double { constrained ? 1.5 : 1 }
+    var discoveryInterval: Double { constrained ? 6 : 4 }
+}
+
+// One bounded window for a burst of app launches. A delayed launch can arrive
+// after the first workspace notification. Recheck membership once after settling.
+struct DockMotion {
+    private(set) var deadline = 0.0
+    private var earliestStop = 0.0
+    private var lastChange = 0.0
+    private var pointerUntil = 0.0
+    private(set) var rediscoverAt = Double.infinity
+
+    mutating func appEvent(at now: Double) {
+        if now >= deadline { deadline = now + 1 }
+        earliestStop = now + 0.32
+        lastChange = now
+        rediscoverAt = now + 0.28
+    }
+
+    mutating func retry(at now: Double) { pointerUntil = max(pointerUntil, now + 0.2) }
+
+    mutating func pointerMoved(at now: Double) { pointerUntil = now + 0.36 }
+
+    mutating func moved(at now: Double) { lastChange = now }
+
+    mutating func needsDiscovery(at now: Double) -> Bool {
+        guard now >= rediscoverAt else { return false }
+        rediscoverAt = .infinity
+        return true
+    }
+
+    func tracking(at now: Double) -> Bool {
+        now < pointerUntil || (now < deadline && (now < earliestStop || now - lastChange < 0.12))
+    }
+
+    mutating func finish() {
+        deadline = 0
+        pointerUntil = 0
+    }
+}
+
+struct ReadBudget {
+    private var slowCount = 0
+    private var reducedUntil = 0.0
+
+    mutating func record(seconds: Double, at now: Double) {
+        slowCount = seconds > 0.014 ? slowCount + 1 : 0
+        if slowCount >= 3 {
+            reducedUntil = now + 3
+            slowCount = 0
+        }
+    }
+
+    func reduced(at now: Double) -> Bool { now < reducedUntil }
+}
+
+extension DockRow {
+    // Ignore subpixel jitter along the Dock and bounce perpendicular to it.
+    func moved(from prior: DockRow) -> Bool {
+        guard screen == prior.screen, edge == prior.edge, icons.count == prior.icons.count else { return true }
+        return zip(icons, prior.icons).contains { a, b in
+            abs(edge == .bottom ? a.midX - b.midX : a.midY - b.midY) >= 0.5
+        }
+    }
+}
+
+extension Appearance {
+    // Keep the pre-existing background patches until the next stable capture.
+    // An inserted icon must not inherit the following app's patch.
+    func remapped(_ indices: [Int?]) -> Appearance {
+        Appearance(ink: ink, patches: indices.map { index in
+            guard let index, patches.indices.contains(index) else { return nil }
+            return patches[index]
+        })
+    }
+}
+
+extension Focus {
+    static func previousIndices(from old: [Focus], to new: [Focus]) -> [Int?] {
+        var used = Set<Int>()
+        return new.map { app in
+            guard let index = app.index(in: old), used.insert(index).inserted else { return nil }
+            return index
+        }
+    }
+}

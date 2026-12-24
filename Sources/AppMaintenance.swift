@@ -21,21 +21,38 @@ struct LoginItem {
             switch self {
             case .unavailable: return "macOS에서 앱을 찾지 못했습니다. 응용 프로그램 폴더에 설치한 앱을 다시 열어 주세요."
             case .unchanged: return "로그인 항목 변경을 확인할 수 없습니다. 시스템 설정에서 MacDockDots 항목을 확인하세요."
-            case .temporaryLocation: return "설치 디스크에서 실행 중입니다. 응용 프로그램 폴더에 복사한 뒤 그곳에서 다시 열어 주세요."
+            case .temporaryLocation: return "임시 위치에서는 자동 실행을 설정할 수 없습니다. 앱을 종료하고 MacDockDots.app을 응용 프로그램 폴더에 복사한 뒤 그곳에서 다시 열어 주세요."
             }
         }
+    }
+
+    static func registrationConflict(_ error: Error) -> Bool {
+        let failure = error as NSError
+        return (failure.domain == NSPOSIXErrorDomain && failure.code == Int(EPERM)) ||
+               (failure.domain == SMAppServiceErrorDomain && failure.code == kSMErrorAlreadyRegistered)
     }
 
     @discardableResult
     func setEnabled(_ enabled: Bool, location: URL = Bundle.main.bundleURL) throws -> SMAppService.Status {
         let before = status()
         if enabled {
-            if before == .enabled || before == .requiresApproval { return before }
-            if location.path.contains("/AppTranslocation/") ||
+            let location = location.resolvingSymlinksInPath()
+            if location.pathComponents.contains("AppTranslocation") ||
+                location.pathComponents.contains(".build") ||
+                location.lastPathComponent == "previous.bundle-backup" ||
                 (try? location.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true {
                 throw Failure.temporaryLocation
             }
-            try register()
+            if before == .enabled || before == .requiresApproval { return before }
+            do {
+                try register()
+            } catch {
+                // The system may have already recorded the request. Never remove
+                // an existing registration or retry around a consent decision.
+                let current = status()
+                if current == .enabled || current == .requiresApproval { return current }
+                throw error
+            }
         } else {
             if before == .notRegistered { return before }
             guard before != .notFound else { throw Failure.unavailable }

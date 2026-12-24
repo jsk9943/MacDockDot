@@ -203,6 +203,37 @@ do {
     _ = try login.setEnabled(true, location: temporary)
     check(false, "temporary mount must not be registered")
 } catch { check(registrations == 0, "blocked temporary login") }
+for path in [".build/installer.abc/volume/MacDockDots.app", "previous.bundle-backup"] {
+    do {
+        try login.setEnabled(true, location: local.appendingPathComponent(path))
+        check(false, "must reject staging or backup")
+    } catch LoginItem.Failure.temporaryLocation {
+        check(registrations == 0, "never register a staged copy")
+    }
+}
+let denied = NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))
+let duplicate = NSError(domain: SMAppServiceErrorDomain, code: kSMErrorAlreadyRegistered)
+check(LoginItem.registrationConflict(denied), "EPERM recovery")
+check(LoginItem.registrationConflict(duplicate), "duplicate recovery")
+check(!LoginItem.registrationConflict(NSError(domain: SMAppServiceErrorDomain, code: kSMErrorLaunchDeniedByUser)),
+      "do not suggest removing a consent decision")
+var attempts = 0
+var conflicting = LoginItem(status: { loginState }, register: {
+    attempts += 1
+    throw denied
+}, unregister: { check(false, "never remove an existing login item on registration error") })
+do {
+    try conflicting.setEnabled(true, location: local)
+    check(false, "EPERM must not appear as enabled")
+} catch {
+    check(error as NSError == denied && attempts == 1, "propagate unresolved error once")
+}
+for updated in [SMAppService.Status.enabled, .requiresApproval] {
+    loginState = .notRegistered
+    conflicting.register = { loginState = updated; throw duplicate }
+    check(try conflicting.setEnabled(true, location: local) == updated, "use actual macOS registration state")
+}
+loginState = .notRegistered
 check(try login.setEnabled(true, location: local) == .enabled, "enable login")
 check(try login.setEnabled(true, location: local) == .enabled && registrations == 1, "idempotent registration")
 loginState = .requiresApproval
@@ -281,4 +312,70 @@ check(menuImage.tiffRepresentation != nil, "menu icon renders")
 let iconFile = NSImage(contentsOfFile: "Resources/AppIcon.icns")
 let sizes = iconFile?.representations.filter { $0.pixelsWide == $0.pixelsHigh }.map(\.pixelsWide).sorted()
 check(sizes == [16, 32, 32, 64, 128, 256, 256, 512, 512, 1024], "all standard and retina icon sizes")
+// Launch notification before the icon appears, followed by a layout shift.
+// Both notifications share a deadline. Mouse movement has its own lifetime.
+var motion = DockMotion()
+check(!motion.tracking(at: 1), "timer stays idle without events")
+motion.appEvent(at: 1)
+check(motion.tracking(at: 1.2), "will-launch starts tracking without pointer movement")
+motion.appEvent(at: 1.15)
+check(motion.deadline == 2, "did-launch does not extend the hard cap")
+check(!motion.needsDiscovery(at: 1.32), "coalesce delayed discoveries")
+check(motion.needsDiscovery(at: 1.45) && !motion.needsDiscovery(at: 1.46), "one delayed rediscovery")
+motion.moved(at: 1.45)
+check(motion.tracking(at: 1.5) && !motion.tracking(at: 1.58), "stop once settled")
+motion.appEvent(at: 1.85)
+motion.moved(at: 1.98)
+check(!motion.tracking(at: 2), "continuous layout changes stop at one second")
+check(motion.needsDiscovery(at: 2.2), "delayed rediscovery survives frame timeout")
+motion.pointerMoved(at: 2.1)
+check(motion.tracking(at: 2.3) && !motion.tracking(at: 2.5), "pointer tail is bounded")
+motion.finish()
+check(!motion.tracking(at: 2.51), "link teardown")
+motion.retry(at: 3)
+check(motion.tracking(at: 3.05) && !motion.tracking(at: 3.21), "limited recovery for stale AX items")
+
+for side in [Edge.bottom, .left, .right] {
+    let base = DockRow(screen: screen, edge: side, icons: normal.icons)
+    func shifted(_ distance: CGFloat, _ bounce: CGFloat) -> DockRow {
+        let x = side == .bottom ? distance : bounce
+        let y = side == .bottom ? bounce : distance
+        return DockRow(screen: screen, edge: side, icons: base.icons.map { $0.offsetBy(dx: x, dy: y) })
+    }
+    check(!shifted(0.2, 20).moved(from: base), "ignore bounce and noise on \(side)")
+    check(shifted(0.5, 0).moved(from: base), "half-point motion on \(side)")
+    check(shifted(-22, 0).moved(from: base), "existing apps shift on \(side)")
+}
+
+let editor = Focus(path: "/Example/Editor.app", bundleID: "test.editor")
+let expanded = [finder, editor, browser]
+let indices = Focus.previousIndices(from: running, to: expanded)
+check(indices == [0,nil,1], "new icon in the middle keeps neighbors")
+let remapped = colors.remapped(indices)
+check(remapped.ink == colors.ink && remapped.patches[0] === colors.patches[0] &&
+      remapped.patches[1] == nil && remapped.patches[2] === colors.patches[1], "reuse only known patches")
+check(Focus.previousIndices(from: expanded, to: running) == [0,2], "reuse on quit")
+check(Focus.previousIndices(from: running, to: [browser,finder]) == [1,0], "same count reorder")
+check(Focus.previousIndices(from: running, to: [browser,browser]) == [1,nil], "never share a dot layer")
+check(Focus.previousIndices(from: [browser,browser], to: [browser]) == [nil], "ambiguous originals")
+check(Focus.previousIndices(from: running, to: [Focus(path: nil,bundleID: "test.web")]) == [1], "stable identity fallback")
+check(disabled.remapped(indices).patches.allSatisfy { $0 == nil }, "respect disabled system dots")
+
+func policy(_ low: Bool = false, _ thermal: ProcessInfo.ThermalState = .nominal,
+            gb: UInt64 = 16, cores: Int = 8, slow: Bool = false) -> TrackingPolicy {
+    TrackingPolicy(lowPower: low, thermal: thermal, memory: gb << 30, cores: cores, slowReads: slow)
+}
+check(policy().fps == 60 && policy().sampleInterval == 3, "standard display and sample limits")
+for limited in [policy(true), policy(false,.serious), policy(false,.critical),
+                policy(gb: 8), policy(cores: 6), policy(slow: true)] {
+    check(limited.fps == 30 && limited.sampleInterval == 5 && limited.idleInterval > policy().idleInterval,
+          "save power on thermal, power, hardware or latency constraints")
+}
+var budget = ReadBudget()
+budget.record(seconds: 0.02, at: 1)
+budget.record(seconds: 0.02, at: 1.02)
+check(!budget.reduced(at: 1.03), "isolated slow reads do not throttle")
+budget.record(seconds: 0.02, at: 1.04)
+check(budget.reduced(at: 3.9) && !budget.reduced(at: 4.05), "recover after slow reads")
+
 print("Passed \(count) checks")

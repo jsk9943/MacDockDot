@@ -13,6 +13,7 @@ final class Controls: NSObject {
     private var maintenancePanel: NSPanel?
     private let guide = PermissionGuide()
     private var panel: NSPanel?
+    var needsRefresh: Bool { preferencesPanel?.isVisible == true || panel?.isVisible == true }
     private(set) var paused = false
     var changed: () -> Void = {}
 
@@ -84,14 +85,28 @@ final class Controls: NSObject {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    private func loginError(_ error: Error) {
+    private func loginError(_ error: Error, enabling: Bool = false) {
         let notice = NSAlert()
         notice.messageText = "로그인 항목을 변경할 수 없습니다"
-        notice.informativeText = error.localizedDescription + "\n응용 프로그램 폴더의 MacDockDots를 사용하고 시스템 설정에서 로그인 항목을 확인하세요."
+        let temporary = error as? LoginItem.Failure == .temporaryLocation
+        let reason: String
+        if enabling && LoginItem.registrationConflict(error) {
+            reason = """
+            macOS가 등록을 거부했습니다. ‘로그인 시 열기’에 previous.bundle-backup 또는 예전 MacDockDots가 있으면 우클릭 → ‘Finder에서 보기’로 위치를 확인하세요.
+
+            MacDockDots의 이전 사본인 경우에만 목록에서 −로 뺀 뒤 응용 프로그램 폴더의 앱에서 자동 실행을 다시 켜세요.
+            """
+        } else {
+            reason = error.localizedDescription
+        }
+        notice.informativeText = reason + "\n\n실행 위치  " + Bundle.main.bundlePath
         notice.addButton(withTitle: "닫기")
-        notice.addButton(withTitle: "로그인 항목 열기")
-        if notice.runModal() == .alertSecondButtonReturn {
-            SMAppService.openSystemSettingsLoginItems()
+        if !temporary { notice.addButton(withTitle: "로그인 항목 열기") }
+        notice.addButton(withTitle: "Finder에서 앱 보기")
+        switch notice.runModal() {
+        case .alertSecondButtonReturn where !temporary: SMAppService.openSystemSettingsLoginItems()
+        case .alertSecondButtonReturn, .alertThirdButtonReturn: revealApp()
+        default: break
         }
     }
 
@@ -100,7 +115,7 @@ final class Controls: NSObject {
         do {
             let status = try LoginItem.main.setEnabled(enabled)
             if status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-        } catch { loginError(error) }
+        } catch { loginError(error, enabling: enabled) }
     }
 
     @objc private func showMaintenance() {

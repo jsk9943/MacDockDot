@@ -29,10 +29,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var forceDiscovery = true
     private var reading = false
     private var sampling = false
-    private var retry = false
+    private var unavailableSince: Double?
+    private var timer: Timer?
+    private var mouseMonitor: Any?
+    private var lastPointerCheck = -Double.infinity
+    private var motion = DockMotion()
+    private var budget = ReadBudget()
+    private var policy = TrackingPolicy.current(slowReads: false)
+    private var reduceMotion = false
+    private var lastFrame = -Double.infinity
     private var link: CADisplayLink?
     private var previousPointer = CGPoint.zero
-    private var fastUntil = 0.0
     private var nextRead = 0.0
     private var lastMove = 0.0
     private var clock: Double { ProcessInfo.processInfo.systemUptime }
@@ -43,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             controls.showMessage("재설치 설정을 복원할 수 없습니다", "기존 설정으로 시작합니다. " + error.localizedDescription)
         }
-        controls.changed = { [weak self] in self?.reset() }
+        controls.changed = { [weak self] in self?.reset(); self?.tick() }
         controls.model.changed = { [weak self] in
             self?.draw(restyle: true)
             self?.lastSample = -.infinity
@@ -55,16 +62,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for event in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             workspace.addObserver(self, selector: #selector(wake), name: event, object: nil)
         }
-        for event in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+        for event in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                      NSWorkspace.didTerminateApplicationNotification] {
             workspace.addObserver(self, selector: #selector(appsChanged), name: event, object: nil)
         }
         workspace.addObserver(self, selector: #selector(focusChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         workspace.addObserver(self, selector: #selector(reset), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reset),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        let timer = Timer(timeInterval: 1.0 / 30, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        RunLoop.main.add(timer, forMode: .common)
+        startTimer()
         tick()
+    }
+
+    private func startTimer() {
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        timer.tolerance = 0.04
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func updatePolicy() {
+        let updated = TrackingPolicy.current(slowReads: budget.reduced(at: clock))
+        if updated != policy {
+            policy = updated
+            link?.preferredFrameRateRange = frameRateRange
+        }
+    }
+
+    private var frameRateRange: CAFrameRateRange {
+        CAFrameRateRange(minimum: 30, maximum: Float(policy.fps), preferred: Float(policy.fps))
+    }
+
+    private func monitorMouse(_ enabled: Bool) {
+        if !enabled {
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+            mouseMonitor = nil
+        } else if mouseMonitor == nil {
+            // No keyboard or click events. The slow timer is also a fallback
+            // when a movement notification is unavailable.
+            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+                self?.checkPointer()
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -72,9 +112,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    @objc private func sleep() { sleeping = true; reset() }
-    @objc private func wake() { sleeping = false; reset() }
-    @objc private func appsChanged() { forceDiscovery = true; lastSettingsCheck = -.infinity; nextRead = 0 }
+    @objc private func sleep() {
+        sleeping = true
+        timer?.invalidate()
+        timer = nil
+        reset()
+    }
+
+    @objc private func wake() {
+        sleeping = false
+        reset()
+        startTimer()
+        tick()
+    }
+
+    @objc private func appsChanged(_ event: Notification) {
+        let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        if let app, app.activationPolicy == .prohibited, app.bundleIdentifier != DockAccess.bundleID { return }
+        forceDiscovery = true
+        lastSettingsCheck = -.infinity
+        nextRead = 0
+        guard authorized, !sleeping, !controls.paused, pid > 0 else { return }
+        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        motion.appEvent(at: clock)
+        beginTracking(on: lastRow?.screen ?? screens.first)
+    }
 
     @objc private func focusChanged(_ event: Notification? = nil) {
         let activated = event?.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -88,7 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         generation += 1
         link?.invalidate()
         link = nil
-        fastUntil = 0
+        monitorMouse(false)
+        motion = DockMotion()
+        unavailableSince = nil
+        lastFrame = -.infinity
         overlay.hide()
         lastRow = nil
         detectedInset = nil
@@ -96,7 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         apps = []
         lastPermissionCheck = -.infinity
         lastSample = -.infinity
-        appsChanged()
+        forceDiscovery = true
+        lastSettingsCheck = -.infinity
+        nextRead = 0
     }
 
     private func refreshEnvironment() {
@@ -128,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let now = clock
-        if now - lastPermissionCheck > 1 {
+        if now - lastPermissionCheck >= (authorized && !controls.needsRefresh ? 4 : 0.95) {
             let ax = DockAccess.allowed(), screen = CGPreflightScreenCaptureAccess()
             let wasAuthorized = authorized
             authorized = ax && screen
@@ -146,85 +213,149 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         guard authorized else { return }
-        if now - lastSettingsCheck > 2 { refreshEnvironment() }
-        guard pid > 0, let primary = screens.first else {
+        updatePolicy()
+        if now - lastSettingsCheck >= 4 { refreshEnvironment() }
+        monitorMouse(true)
+        guard pid > 0, !screens.isEmpty else {
             controls.report("Dock을 기다리는 중")
             return
         }
 
+        checkPointer()
+        if link != nil && !motion.tracking(at: now) { stopTracking() }
+        if link == nil && (now >= nextRead || now >= motion.rediscoverAt) { requestPositions() }
+        sampleIfNeeded()
+    }
+
+    private func checkPointer() {
+        let now = clock
+        guard authorized, !controls.paused, !sleeping, pid > 0, let primary = screens.first,
+              now - lastPointerCheck >= 1.0 / 60 else { return }
+        lastPointerCheck = now
         let pointer = NSEvent.mouseLocation
         let cursor = CGPoint(x: pointer.x, y: primary.height - pointer.y)
-        if cursor != previousPointer {
-            previousPointer = cursor
-            if let index = screens.firstIndex(where: { edge.strip(on: $0, icons: [$0]).insetBy(dx: -145, dy: -145).contains(cursor) }) {
-                fastUntil = now + 0.36
-                if link == nil, let screen = NSScreen.screens.dropFirst(index).first {
-                    let display = screen.displayLink(target: self, selector: #selector(frame))
-                    display.add(to: .main, forMode: .common)
-                    link = display
-                    requestPositions()
-                }
-            }
+        guard cursor != previousPointer else { return }
+        previousPointer = cursor
+        guard let screen = screens.first(where: {
+            edge.strip(on: $0, icons: [$0]).insetBy(dx: -145, dy: -145).contains(cursor)
+        }) else { return }
+        motion.pointerMoved(at: now)
+        if link == nil { beginTracking(on: screen) }
+    }
+
+    private func beginTracking(on rect: CGRect?) {
+        if link == nil, let rect, let index = screens.firstIndex(of: rect),
+           let screen = NSScreen.screens.dropFirst(index).first {
+            let display = screen.displayLink(target: self, selector: #selector(frame))
+            display.preferredFrameRateRange = frameRateRange
+            display.add(to: .main, forMode: .common)
+            link = display
         }
-        if now >= fastUntil {
-            link?.invalidate()
-            link = nil
-        }
-        if link == nil && now >= nextRead { requestPositions() }
-        if let row = lastRow, now - lastMove > 0.07, now - lastSample > 1.5 { sample(row) }
+        if !reading && clock - lastFrame >= 0.8 / Double(policy.fps) { requestPositions() }
+    }
+
+    private func stopTracking() {
+        link?.invalidate()
+        link = nil
+        motion.finish()
+        lastFrame = -.infinity
     }
 
     @objc private func frame() {
-        if clock < fastUntil { requestPositions() }
+        let now = clock
+        guard motion.tracking(at: now) else {
+            stopTracking()
+            sampleIfNeeded()
+            return
+        }
+        // Some displays deliver callbacks faster than the preferred range.
+        guard now - lastFrame >= 0.8 / Double(policy.fps), !reading else { return }
+        requestPositions()
+    }
+
+    private func sampleIfNeeded() {
+        guard authorized, !controls.paused, !sleeping, let row = lastRow,
+              !sampling, unavailableSince == nil else { return }
+        let now = clock
+        if appearance == nil {
+            if now - lastSample >= 0.6 { sample(row) }
+        } else if link == nil && now - lastMove >= 0.07 && now - lastSample >= policy.sampleInterval {
+            sample(row)
+        }
     }
 
     private func requestPositions() {
         guard !reading, authorized, !sleeping, !controls.paused else { return }
         reading = true
         let revision = generation
-        let force = forceDiscovery
+        let started = clock
+        lastFrame = started
+        let followUp = motion.needsDiscovery(at: started)
+        let force = forceDiscovery || followUp
+        let interval = policy.discoveryInterval
         forceDiscovery = false
-        nextRead = clock + 0.35
+        nextRead = started + policy.idleInterval
         Task(priority: .userInitiated) {
             defer { reading = false }
-            let result = await reader.read(pid: pid, screens: screens, edge: edge, running: running, force: force)
+            let result = await reader.read(pid: pid, screens: screens, edge: edge, running: running, force: force,
+                                           discoveryInterval: interval)
             guard revision == generation else { return }
+            if link != nil && !force {
+                budget.record(seconds: clock - started, at: clock)
+                if budget.reduced(at: clock) && !policy.constrained { updatePolicy() }
+            }
             switch result {
             case .visible(let row, let identities):
-                retry = false
+                unavailableSince = nil
                 if let previous = lastRow, previous.screen != row.screen { reset(); return }
                 let newApps = apps != identities
-                let moved = row != lastRow
-                if newApps {
-                    overlay.hide()
-                    apps = identities
-                    appearance = nil
-                    lastSample = -.infinity
-                }
-                lastRow = row
-                if moved {
+                let moved = lastRow.map { row.moved(from: $0) } ?? true
+                if moved || newApps {
+                    var previous: [Int?]?
+                    if newApps {
+                        let indices = Focus.previousIndices(from: apps, to: identities)
+                        previous = indices
+                        appearance = appearance?.remapped(indices)
+                        apps = identities
+                    }
+                    lastRow = row
                     lastMove = clock
-                    if !newApps {
-                        lastSample = -.infinity
-                        draw(restyle: false)
+                    motion.moved(at: lastMove)
+                    lastSample = -.infinity
+                    draw(restyle: newApps, previous: previous)
+                }
+                sampleIfNeeded()
+            case .hidden, .unavailable:
+                if case .unavailable = result {
+                    // A disappearing AX item can invalidate one read during reflow.
+                    // Retry briefly without blanking every surviving indicator.
+                    if unavailableSince == nil { unavailableSince = clock }
+                    if let since = unavailableSince, clock - since < 0.18 {
+                        nextRead = 0
+                        if link == nil, let screen = lastRow?.screen {
+                            motion.retry(at: clock)
+                            beginTracking(on: screen)
+                        }
+                        return
                     }
                 }
-                if appearance == nil && clock - lastSample > 0.6 { sample(row) }
-            case .hidden, .unavailable:
-                if case .unavailable = result, !retry { retry = true; nextRead = 0; return }
+                if case .unavailable = result { stopTracking() }
+                // Keep the short pointer window alive while auto-hide slides
+                // the Dock into view. A hidden Dock never triggers a capture.
                 overlay.hide()
                 if lastRow != nil { generation += 1; lastRow = nil; appearance = nil; apps = [] }
-                nextRead = clock + 0.22
+                nextRead = clock + policy.idleInterval
                 if case .hidden = result { controls.report("Dock이 숨겨져 있습니다") }
                 else { controls.report("Dock 아이콘을 찾는 중") }
             }
         }
     }
 
-    private func draw(restyle: Bool) {
+    private func draw(restyle: Bool, previous: [Int?]? = nil) {
         guard let row = lastRow, let native = detectedInset, let appearance else { return }
         overlay.show(row: row, native: native, options: controls.model.options, appearance: appearance,
-                     apps: apps, front: front, restyle: restyle)
+                     apps: apps, front: front, restyle: restyle, previous: previous,
+                     bridgeJump: motion.deadline > clock && !reduceMotion)
     }
 
     // Never put a screenshot or pixel processing in the position-update path.
