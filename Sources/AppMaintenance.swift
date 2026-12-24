@@ -86,7 +86,8 @@ struct ReinstallSettings {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         let saved = try JSONDecoder().decode(DotOptions.self, from: Data(contentsOf: url))
         guard (0...100).contains(saved.contrast), (3...10).contains(saved.diameter),
-              (-15...15).contains(saved.offset) else { throw CocoaError(.fileReadCorruptFile) }
+              (-15...15).contains(saved.offset),
+              saved.barLength == 0 || DotOptions.barLengths.contains(saved.barLength) else { throw CocoaError(.fileReadCorruptFile) }
         saved.save(to: preferences, missingOnly: true)
         try FileManager.default.removeItem(at: url)
     }
@@ -96,7 +97,10 @@ struct ReinstallSettings {
             try FileManager.default.removeItem(at: url)
         }
         DotOptions.clear(preferences)
-        preferences.removeObject(forKey: "settingsVersion")
+        for key in ["settingsVersion", "SUEnableAutomaticChecks", "SUAutomaticallyUpdate",
+                    "SULastCheckTime", "SUSkippedVersion", "SUHasLaunchedBefore"] {
+            preferences.removeObject(forKey: key)
+        }
     }
 
     func prepareRemoval(login: LoginItem, preferences: UserDefaults = .standard) throws {

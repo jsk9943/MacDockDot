@@ -13,12 +13,15 @@ final class Controls: NSObject {
     private var maintenancePanel: NSPanel?
     private let guide = PermissionGuide()
     private var panel: NSPanel?
+    private var dockState = DockAccess.State.checking
+    private var probe: Task<Void, Never>?
     var needsRefresh: Bool { preferencesPanel?.isVisible == true || panel?.isVisible == true }
     private(set) var paused = false
     var changed: () -> Void = {}
 
     override init() {
         super.init()
+        model.permissions = { [weak self] in self?.showSetup() }
         model.manage = { [weak self] in self?.showMaintenance() }
         model.setLogin = { [weak self] enabled in self?.changeLogin(enabled) }
         item.button?.image = AppArtwork.menuIcon()
@@ -32,6 +35,15 @@ final class Controls: NSObject {
         menu.addItem(withTitle: "위치 다시 감지", action: #selector(reloadDots), keyEquivalent: "").target = self
         menu.addItem(withTitle: "권한 확인…", action: #selector(showSetup), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        let update = menu.addItem(withTitle: "업데이트 확인…", action: #selector(Updates.check), keyEquivalent: "")
+        update.target = model.updates
+        model.updates.reminder = { [weak self, weak update] version in
+            update?.title = version.map { "새 버전 \($0) 보기…" } ?? "업데이트 확인…"
+            self?.item.button?.image = version == nil ? AppArtwork.menuIcon()
+                : NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: "MacDockDots 업데이트")
+            self?.item.button?.toolTip = version.map { "MacDockDots \($0) 업데이트" } ?? "MacDockDots"
+        }
+        model.updates.start()
         menu.addItem(withTitle: "재설치 및 제거…", action: #selector(showMaintenance), keyEquivalent: "").target = self
         menu.addItem(withTitle: "MacDockDots 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -59,6 +71,7 @@ final class Controls: NSObject {
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
             window.center()
+            model.colors.attach(to: window)
             preferencesPanel = window
         }
         preferencesPanel?.makeKeyAndOrderFront(nil)
@@ -161,14 +174,44 @@ final class Controls: NSObject {
         }
     }
 
+    // Poll only while awaiting authorization. Normal position reads take over
+    // after a successful probe. A lost connection triggers a new probe.
+    func checkDock(recheck: Bool = false) -> DockAccess.State {
+        guard DockAccess.allowed() else {
+            probe?.cancel()
+            probe = nil
+            dockState = .missing
+            return dockState
+        }
+        if dockState == .ready && !recheck { return .ready }
+        if dockState == .missing || dockState == .ready { dockState = .checking }
+        guard probe == nil else { return dockState }
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: DockAccess.bundleID)
+            .first?.processIdentifier else {
+            dockState = .waiting
+            return dockState
+        }
+        probe = Task { [weak self] in
+            let result = await Task.detached(priority: .utility) { DockAccess.probe(pid: pid) }.value
+            guard let self, !Task.isCancelled else { return }
+            self.probe = nil
+            self.dockState = result
+        }
+        return dockState
+    }
+
     private func needsRepair(_ service: PrivacyRepair) -> Bool {
-        service == .dock ? !DockAccess.allowed() : !CGPreflightScreenCaptureAccess()
+        service == .dock ? !DockAccess.allowed() : model.options.mode.needsScreen && !CGPreflightScreenCaptureAccess()
     }
 
     @objc private func offerRepair() {
+        if dockState == .denied || dockState == .checking || dockState == .waiting {
+            showSetup()
+            return
+        }
         let choices = PrivacyRepair.allCases.filter(needsRepair)
         guard !choices.isEmpty else {
-            showMessage("두 권한이 모두 허용되어 있습니다", "초기화할 권한이 없습니다.")
+            showMessage("필요한 권한이 모두 허용되어 있습니다", "초기화할 권한이 없습니다.")
             return
         }
         let menu = NSAlert()
@@ -200,6 +243,7 @@ final class Controls: NSObject {
         if panel == nil {
             let host = NSHostingView(rootView: PermissionGuideView(
                 guide: guide,
+                selectMode: { [weak self] in self?.model.options.mode = $0 },
                 open: { [weak self] in self?.openSettings($0) },
                 reveal: { [weak self] in self?.revealApp() },
                 restart: { [weak self] in self?.relaunch() },
@@ -217,14 +261,14 @@ final class Controls: NSObject {
         guard let panel else { return }
         guide.stop(panel)
         panel.center()
-        refresh(ax: DockAccess.allowed(), screen: CGPreflightScreenCaptureAccess())
+        refresh(dock: checkDock(), screen: model.options.mode.needsScreen && CGPreflightScreenCaptureAccess())
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
     }
 
-    func refresh(ax: Bool, screen: Bool) {
+    func refresh(dock: DockAccess.State, screen: Bool) {
         if preferencesPanel?.isVisible == true { model.refreshLogin() }
-        if let panel { guide.refresh(dock: ax, screen: screen, window: panel) }
+        if let panel { guide.refresh(dock: dock, screen: screen, mode: model.options.mode, window: panel) }
     }
 
     @objc private func revealApp() {
@@ -232,16 +276,17 @@ final class Controls: NSObject {
     }
 
     private func openSettings(_ service: PrivacyRepair) {
-        guard let panel else { return }
+        guard let panel, service == guide.progress.next,
+              service == .dock || model.options.mode.needsScreen else { return }
         guide.start(panel, service: service)
         if service == .dock {
             guide.failed = !DockAccess.request(open: { NSWorkspace.shared.open($0) }) {
-                _ = DockAccess.allowed(prompt: true)
+                if self.dockState == .missing { _ = DockAccess.allowed(prompt: true) }
             }
         } else if !CGRequestScreenCaptureAccess() {
             guide.failed = !NSWorkspace.shared.open(DockAccess.screen) && !NSWorkspace.shared.open(DockAccess.privacy)
         }
-        refresh(ax: DockAccess.allowed(), screen: CGPreflightScreenCaptureAccess())
+        refresh(dock: checkDock(), screen: model.options.mode.needsScreen && CGPreflightScreenCaptureAccess())
     }
 
     @objc private func relaunch() {

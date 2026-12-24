@@ -113,10 +113,14 @@ struct Samples {
         return 0.2126 * lookup[Int(pixels[i])] + 0.7152 * lookup[Int(pixels[i+1])] + 0.0722 * lookup[Int(pixels[i+2])]
     }
 
+    // Sample beyond the longest bar and its antialiased border, even on 1x displays.
+    private static let clearance: CGFloat = DotOptions.barLengths.upperBound / 2 + 2
+
     func sample(at center: CGPoint, edge: Edge) -> Double {
-        // Keep clear of the active pill, which extends up to 8pt on either side.
+        let d = Self.clearance
         var values = [Double]()
-        for along: CGFloat in [-11, -10, -9, 9, 10, 11] {
+        let offsets: [CGFloat] = [-d - 2, -d - 1, -d, d, d + 1, d + 2]
+        for along in offsets {
             for inward: CGFloat in [-1, 0, 1] {
                 values.append(light(edge.offset(center, along: along, inward: inward)))
             }
@@ -144,17 +148,18 @@ struct Samples {
         let side = Int(Appearance.patchSize * scale)
         let half = Appearance.patchSize / 2
         let horizontal = edge == .bottom
+        let d = Self.clearance
         var rgba = [UInt8](repeating: 0, count: side * side * 4)
         for line in 0..<side {
             let across = (CGFloat(line) + 0.5) / scale - half
             let inward = edge == .left ? across : -across
-            let a = index(edge.offset(center, along: -9, inward: inward))
-            let b = index(edge.offset(center, along: 9, inward: inward))
+            let a = index(edge.offset(center, along: -d, inward: inward))
+            let b = index(edge.offset(center, along: d, inward: inward))
             for sample in 0..<side {
                 let along = (CGFloat(sample) + 0.5) / scale - half
                 let alpha = min(1, max(0, half - hypot(along, across)))
                 guard alpha > 0 else { continue }
-                let t = (along + 9) / 18
+                let t = (along + d) / (2 * d)
                 let dst = 4 * (horizontal ? line * side + sample : sample * side + line)
                 for c in 0..<3 {
                     let color = CGFloat(pixels[a+c]) * (1-t) + CGFloat(pixels[b+c]) * t

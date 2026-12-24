@@ -54,10 +54,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controls.showMessage("재설치 설정을 복원할 수 없습니다", "기존 설정으로 시작합니다. " + error.localizedDescription)
         }
         controls.changed = { [weak self] in self?.reset(); self?.tick() }
-        controls.model.changed = { [weak self] in
-            self?.draw(restyle: true)
-            self?.lastSample = -.infinity
+        controls.model.changed = { [weak self] old in
+            guard let self else { return }
+            let options = self.controls.model.options
+            if options.mode != old.mode {
+                // Invalidate in-flight AX reads and screenshots before changing permissions.
+                self.reset()
+                self.controls.model.native = 8
+                self.tick()
+                if !self.authorized && !self.sleeping && !self.firstRun { self.controls.showSetup() }
+            } else {
+                self.draw(restyle: true)
+                if options.offset != old.offset || options.diameter != old.diameter {
+                    self.lastSample = -.infinity
+                }
+            }
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(colorsChanged),
+            name: NSColor.systemColorsDidChangeNotification, object: nil)
         let workspace = NSWorkspace.shared.notificationCenter
         for event in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             workspace.addObserver(self, selector: #selector(sleep), name: event, object: nil)
@@ -75,6 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         startTimer()
         tick()
+    }
+
+    @objc private func colorsChanged() {
+        if controls.model.options.effectiveSource == .accent { draw(restyle: true) }
     }
 
     private func startTimer() {
@@ -205,16 +223,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let now = clock
         if now - lastPermissionCheck >= (authorized && !controls.needsRefresh ? 4 : 0.95) {
-            let ax = DockAccess.allowed(), screen = CGPreflightScreenCaptureAccess()
+            let dock = controls.checkDock()
+            let mode = controls.model.options.mode
+            let screen = mode.needsScreen && CGPreflightScreenCaptureAccess()
             let wasAuthorized = authorized
-            authorized = ax && screen
+            authorized = dock == .ready && (!mode.needsScreen || screen)
             if !authorized {
                 if wasAuthorized { reset() }
-                controls.report(ax ? "화면 기록 권한 필요" : "손쉬운 사용 권한 필요")
-                if firstRun { controls.showSetup() }
+                controls.report(dock == .ready ? "화면 기록 권한 필요" : dock.message)
+                if firstRun && (dock.needsSetup || dock == .ready) { controls.showSetup() }
             }
-            controls.refresh(ax: ax, screen: screen)
-            firstRun = false
+            controls.refresh(dock: dock, screen: screen)
+            if dock.needsSetup || dock == .ready { firstRun = false }
             lastPermissionCheck = now
         }
         if controls.paused {
@@ -293,7 +313,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func sampleIfNeeded() {
-        guard authorized, !controls.paused, !sleeping, let row = lastRow,
+        guard controls.model.options.mode.needsScreen, authorized,
+              !controls.paused, !sleeping, let row = lastRow,
               !sampling, unavailableSince == nil else { return }
         let now = clock
         if appearance == nil {
@@ -349,7 +370,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if newApps {
                         let indices = Focus.previousIndices(from: apps, to: identities)
                         previous = indices
-                        appearance = appearance?.remapped(indices)
+                        if controls.model.options.mode == .manual {
+                            detectedInset = 8
+                            appearance = Appearance(ink: .white, patches: Array(repeating: nil, count: identities.count))
+                            controls.report("수동 색상 적용 중 · 앱 \(identities.count)개")
+                        } else {
+                            appearance = appearance?.remapped(indices)
+                        }
                         apps = identities
                     }
                     lastRow = row
@@ -376,7 +403,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         return
                     }
                 }
-                if case .unavailable = result { stopTracking() }
+                if case .unavailable = result {
+                    stopTracking()
+                    _ = controls.checkDock(recheck: true)
+                    lastPermissionCheck = -.infinity
+                }
                 // Keep the short pointer window alive while auto-hide slides
                 // the Dock into view. A hidden Dock never triggers a capture.
                 overlay.hide()
@@ -405,6 +436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             defer { sampling = false }
             do {
+                guard revision == generation, controls.model.options.mode.needsScreen else { return }
                 let image = try await SCScreenshotManager.captureImage(in: row.strip)
                 guard revision == generation, identities == apps else { return }
                 let result = await Task.detached(priority: .utility) { () -> (Double, Appearance)? in

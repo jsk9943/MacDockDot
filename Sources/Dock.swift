@@ -111,7 +111,7 @@ final class Overlay {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
     private let root = CALayer()
-    private var layers: [(mask: CALayer, dot: CALayer)] = []
+    private var layers: [(mask: CALayer, dot: CAShapeLayer)] = []
 
     init() {
         let view = NSView()
@@ -128,12 +128,22 @@ final class Overlay {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
 
-    func hide() { if panel.isVisible { panel.orderOut(nil) } }
+    func hide() {
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        for layer in layers { layer.mask.contents = nil }
+    }
 
-    private func makeLayer() -> CALayer {
-        let layer = CALayer()
-        root.addSublayer(layer)
-        return layer
+    private func makeLayers() -> (mask: CALayer, dot: CAShapeLayer) {
+        let mask = CALayer()
+        let dot = CAShapeLayer()
+        dot.fillRule = .evenOdd
+        dot.lineJoin = .round
+        dot.shadowOffset = .zero
+        dot.shadowRadius = 1.5
+        root.addSublayer(mask)
+        root.addSublayer(dot)
+        return (mask, dot)
     }
 
     func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
@@ -159,7 +169,7 @@ final class Overlay {
             }
             layers = previous.map { index in
                 if let index, old.indices.contains(index) { return old[index] }
-                return (makeLayer(), makeLayer())
+                return makeLayers()
             }
         }
         while layers.count > apps.count {
@@ -167,7 +177,7 @@ final class Overlay {
             old.dot.removeFromSuperlayer()
             old.mask.removeFromSuperlayer()
         }
-        while layers.count < apps.count { layers.append((makeLayer(), makeLayer())) }
+        while layers.count < apps.count { layers.append(makeLayers()) }
         let canvas = row.canvas
         let visible = panel.isVisible
         for i in layers.indices {
@@ -206,11 +216,14 @@ final class Overlay {
                 mask.contentsScale = scale
                 mask.contents = appearance.patches[i]
                 dot.bounds = CGRect(origin: .zero, size: style.size)
-                dot.cornerRadius = options.diameter / 2
+                dot.path = style.path
+                dot.fillColor = style.color.cgColor
                 dot.opacity = Float(style.opacity)
-                dot.backgroundColor = NSColor(srgbRed: style.gray, green: style.gray, blue: style.gray, alpha: 1).cgColor
-                dot.borderColor = NSColor(white: style.border, alpha: 0.8).cgColor
-                dot.borderWidth = 1 / scale
+                dot.strokeColor = style.border?.cgColor
+                dot.lineWidth = style.lineWidth(scale: scale)
+                dot.shadowColor = style.glow ? dot.fillColor : nil
+                dot.shadowOpacity = style.glow ? 0.9 : 0
+                dot.shadowPath = style.glow ? dot.path : nil
                 dot.contentsScale = scale
             }
         }

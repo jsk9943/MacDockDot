@@ -61,3 +61,18 @@ Apple Silicon Mac에서 1.4.0(71070ac)과 1.4.1을 Swift 최적화 빌드로 비
 프로젝트 루트에서 `zsh Tests/Performance/compare.command`를 실행합니다. Python 3과 Xcode Command Line Tools, 기준 커밋이 있는 Git 저장소가 필요합니다. 비교용 소스와 결과는 실행할 때마다 별도 `.build` 하위 폴더에 생성됩니다. 앱, 로그인 항목, 권한은 변경하지 않습니다.
 
 실제 Mac에서는 Dock에 고정하지 않은 앱을 반복해서 열고 완전히 종료하면서 활성 상태 보기에서 MacDockDots, Dock, WindowServer를 함께 확인하세요. 화면 해상도, Dock 크기, 실행 앱 수를 유지하고 일반 모드와 저전력 모드를 나눠 비교하세요.
+
+## 1.5.0 화면 기록 없이 실행하기
+
+아래 명령은 권한 확인, Dock, 화면 캡처를 합성 입력으로 대체합니다. 실제 시스템 권한이나 설치된 앱을 변경하지 않습니다.
+
+```sh
+python3 Tests/Performance/compile.py Sources .build/modes
+.build/modes/replay manual 1
+.build/modes/replay switch 1
+.build/modes/replay denied 1
+```
+
+- `manual`은 화면 기록 권한이 없는 상태에서 수동 색상으로 표시하고, 자동 대비로 바꿔도 권한 없이는 캡처하지 않는지 검사합니다.
+- `switch`는 자동 대비 측정 도중 수동 색상으로 전환합니다. 이전 측정 결과가 수동 모드에 적용되지 않고, 다시 자동 대비로 전환하면 측정이 재개되는지 확인합니다.
+- `denied`는 Dock 접근 거부 시 안내창이 한 번만 열리고 위치 조회와 캡처가 중단되는지, 허용 후 표시가 자동으로 재개되는지 검사합니다.

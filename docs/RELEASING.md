@@ -1,0 +1,43 @@
+# MacDockDots 업데이트 배포
+
+앱은 [GitHub 최신 정식 릴리스의 appcast.xml](https://github.com/jsk9943/MacDockDot/releases/latest/download/appcast.xml)을 읽고 설치된 앱보다 빌드 번호가 높은 버전을 찾습니다. [GitHub의 최신 릴리스 링크](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)를 사용하므로 별도 서버나 GitHub Pages, 앱에 넣을 토큰은 필요 없습니다. 브랜치에 코드를 푸시하는 것만으로는 업데이트가 배포되지 않습니다.
+
+## 최초 설정과 키 관리
+
+- 배포용 Mac의 로그인 키체인에 계정 이름 `local.macdockdots.app`으로 Sparkle EdDSA 개인키를 보관합니다. 앱에는 `Info.plist`의 `SUPublicEDKey` 공개키만 들어갑니다. 빌드 13에 대응하는 키는 이미 생성했습니다.
+- [Sparkle 키 관리 안내](https://sparkle-project.org/documentation/)에 따라 개인키를 안전하게 백업하세요. 배포 Mac을 바꿀 때는 같은 계정 이름으로 원래 키를 복원하세요. 개인키를 저장소나 릴리스에 올리지 마세요. 새 키로 교체하면 기존 앱이 업데이트를 신뢰할 수 없습니다.
+- Sparkle 서명은 업데이트 목록과 설치 파일의 출처를 검증합니다. 기본 앱 빌드는 로컬 서명을 사용하므로 처음 열 때 차단되거나 업데이트 후 권한을 다시 요청할 수 있습니다. 공개 배포에는 [Apple Developer ID 서명과 공증](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)을 권장합니다. `MACDOCKDOTS_SIGN_IDENTITY`에 키체인의 Developer ID Application 인증서 이름을 지정하면 빌드 시 해당 인증서로 서명합니다. 공증 절차는 스크립트에 포함되어 있지 않습니다. 공증 티켓 부착 등으로 파일을 변경하는 경우 최종 DMG로 업데이트 목록과 서명을 다시 생성해야 합니다.
+
+## 버전마다 할 일
+
+1. `Info.plist`의 `CFBundleShortVersionString`과 `CFBundleVersion`을 올립니다. 최초 공개 버전은 1.5.0 빌드 13입니다. 예를 들어 다음 버전은 1.5.1 빌드 14로 지정합니다. 이미 배포한 빌드 번호는 재사용하지 마세요.
+2. 변경 사항을 확인하고 아래 명령을 프로젝트에서 실행합니다. 업데이트 테스트는 임시 키와 로컬 서버를 사용합니다. 배포 시 키체인이 요청하면 Sparkle 서명 도구의 접근을 허용하세요.
+
+   ```sh
+   ./Tests/Updates/check.command
+   ./package.command --release
+   ```
+
+3. 빌드한 소스를 저장소에 반영하고 [새 GitHub 릴리스](https://github.com/jsk9943/MacDockDot/releases/new)를 만듭니다. 해당 커밋에 정확히 `v버전` 형식의 태그를 지정하세요. 1.5.0의 태그는 `v1.5.0`입니다. 태그가 다르면 서명된 목록의 DMG 주소가 맞지 않습니다.
+4. `dist/v1.5.0/`의 `MacDockDots-1.5.0-arm64.dmg`와 `appcast.xml`을 한 릴리스에 함께 첨부합니다. 다음 버전에서는 해당 버전의 폴더와 DMG를 사용하세요. 파일을 수정하거나 이름을 바꾸지 마세요. 프로젝트 루트의 테스트용 DMG를 섞어 쓰면 서명 검증이 실패할 수 있습니다.
+5. 사전 릴리스 옵션을 끄고 **Set as the latest release**를 선택해 공개합니다. 이 단계 전에는 최신 릴리스에 목록이 없어서 앱의 확인 요청이 실패할 수 있습니다. 이후에도 최신으로 지정하는 릴리스에는 항상 두 파일이 있어야 합니다.
+6. 공개 후 아래 명령으로 두 첨부 파일이 로컬 배포본과 일치하는지 확인합니다. 해당 버전의 앱에서 **업데이트 확인…**을 눌러 최신 상태가 표시되는지 확인합니다. 다음 릴리스부터는 이전 빌드가 설치된 테스트용 Mac에서 설치와 재실행까지 확인합니다.
+
+   ```sh
+   (
+     set -e
+     version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+     dir="dist/v$version"
+     base=https://github.com/jsk9943/MacDockDot/releases
+     dmg="MacDockDots-$version-arm64.dmg"
+     work=$(mktemp -d)
+     trap 'rm -rf "$work"' EXIT
+     curl -fsSL "$base/latest/download/appcast.xml" -o "$work/appcast.xml"
+     curl -fsSL "$base/download/v$version/$dmg" -o "$work/$dmg"
+     cmp "$dir/appcast.xml" "$work/appcast.xml"
+     cmp "$dir/$dmg" "$work/$dmg"
+     swift scripts/verify-update.swift Info.plist "$work/appcast.xml" "$work/$dmg"
+   )
+   ```
+
+업데이트 기능이 없는 설치본은 처음 한 번 직접 교체해야 합니다. 1.5.0 빌드 13부터 메뉴 막대에서 수동 확인을 사용할 수 있고, 설정의 **업데이트** 탭에서 자동 확인과 자동 설치를 켤 수 있습니다.
