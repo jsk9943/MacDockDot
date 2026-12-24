@@ -4,6 +4,16 @@ import ServiceManagement
 // Select the property wrapper on Command Line Tools SDKs that lack SwiftUIMacros.
 typealias ViewState<Value> = SwiftUI.State<Value>
 
+struct IndicatorStatus: Equatable {
+    var key = "준비 중…"
+    var count: Int?
+    var title: String {
+        guard let count else { return L(key) }
+        let apps = count == 1 ? L("앱 1개") : L("앱 %@개", String(count))
+        return L(key, apps)
+    }
+}
+
 @MainActor
 final class SettingsModel: ObservableObject {
     private let preferences: UserDefaults
@@ -23,9 +33,10 @@ final class SettingsModel: ObservableObject {
         }
     }
     @Published var native: Double = 8
-    @Published var status = "준비 중…"
+    @Published var status = IndicatorStatus()
     var changed: (DotOptions) -> Void = { _ in }
     var permissions: () -> Void = {}
+    var about: () -> Void = {}
     var manage: () -> Void = {}
     var setLogin: (Bool) -> Void = { _ in }
     @Published var loginStatus = LoginItem.main.status()
@@ -37,6 +48,7 @@ final class SettingsModel: ObservableObject {
 }
 
 struct SettingsView: View {
+    @ObservedObject private var language = LanguageStore.shared
     @ObservedObject var model: SettingsModel
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -75,13 +87,13 @@ struct SettingsView: View {
                 Circle().fill(Color(nsColor: rgb.color))
                     .overlay(Circle().strokeBorder(.primary.opacity(0.22)))
                     .frame(width: 16, height: 16)
-                Text("색상 변경…").font(.callout)
+                Text(L("색상 변경…")).font(.callout)
             }
             .padding(.horizontal, 3)
         }
-        .accessibilityLabel(target.rawValue + " 색상 변경")
+        .accessibilityLabel(L("%@ 색상 변경", target.title))
         .accessibilityValue(String(format: "#%06X", rgb.hex))
-        .help(target.rawValue + " 색상 선택기 열기")
+        .help(L("%@ 색상 선택기 열기", target.title))
         .onDisappear { model.colors.close(ifEditing: target) }
     }
 
@@ -110,7 +122,7 @@ struct SettingsView: View {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { section = item }
                 } label: {
-                    Label(item.rawValue, systemImage: item.symbol)
+                    Label(L(item.rawValue), systemImage: item.symbol)
                         .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? Color.accentColor : .secondary)
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -169,9 +181,9 @@ struct SettingsView: View {
     private var design: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("인디케이터 스타일").font(.headline)
+                Text(L("인디케이터 스타일")).font(.headline)
                 Spacer()
-                Toggle("테두리", isOn: $model.options.showBorder).toggleStyle(.switch).controlSize(.small)
+                Toggle(L("테두리"), isOn: $model.options.showBorder).toggleStyle(.switch).controlSize(.small)
             }
             .frame(height: 24)
             HStack(spacing: 8) {
@@ -179,24 +191,24 @@ struct SettingsView: View {
             }
             .padding(.top, 10)
             HStack {
-                Text("색상").font(.headline)
+                Text(L("색상")).font(.headline)
                 Spacer()
-                Picker("색상 모드", selection: $model.options.mode) {
-                    Text("자동 대비").tag(ColorMode.automatic)
-                    Text("수동 색상").tag(ColorMode.manual)
+                Picker(L("색상 모드"), selection: $model.options.mode) {
+                    Text(L("자동 대비")).tag(ColorMode.automatic)
+                    Text(L("수동 색상")).tag(ColorMode.manual)
                 }
                 .labelsHidden().pickerStyle(.segmented)
-                .help("수동 색상은 화면 기록 권한 없이 사용할 수 있습니다.")
+                .help(L("수동 색상은 화면 기록 권한 없이 사용할 수 있습니다."))
             }
             .padding(.top, 20).padding(.bottom, 10)
             group {
                 HStack {
-                    Label("활성 앱", systemImage: "macwindow.on.rectangle")
+                    Label(L("활성 앱"), systemImage: "macwindow.on.rectangle")
                     Spacer()
-                    Picker("활성 앱 색상", selection: activeSource) {
-                        if !manual { Text("자동 대비").tag(ActiveColorSource.automatic) }
-                        Text("직접 선택").tag(ActiveColorSource.custom)
-                        Text("macOS 강조색").tag(ActiveColorSource.accent)
+                    Picker(L("활성 앱 색상"), selection: activeSource) {
+                        if !manual { Text(L("자동 대비")).tag(ActiveColorSource.automatic) }
+                        Text(L("직접 선택")).tag(ActiveColorSource.custom)
+                        Text(L("macOS 강조색")).tag(ActiveColorSource.accent)
                     }
                     .labelsHidden().fixedSize().pickerStyle(.menu)
                     if model.options.effectiveSource == .custom {
@@ -205,17 +217,17 @@ struct SettingsView: View {
                 }.frame(height: 45)
                 Divider()
                 HStack {
-                    Label("백그라운드 앱", systemImage: "square.stack.3d.up")
+                    Label(L("백그라운드 앱"), systemImage: "square.stack.3d.up")
                     Spacer()
                     if manual {
                         colorButton(.background)
                     } else {
-                        Text("자동 대비").foregroundStyle(.secondary)
+                        Text(L("자동 대비")).foregroundStyle(.secondary)
                     }
                 }.frame(height: 45)
             }
-            Label(manual ? "점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 기본 표시기를 끄세요."
-                         : "Dock 밝기에 맞춰 색상을 바꿉니다. 화면 기록 없이 쓰려면 수동 색상을 선택하세요.",
+            Label(manual ? L("점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 기본 표시기를 끄세요.")
+                         : L("Dock 밝기에 맞춰 색상을 바꿉니다. 화면 기록 없이 쓰려면 수동 색상을 선택하세요."),
                   systemImage: manual ? "info.circle" : "circle.lefthalf.filled")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .padding(.top, 11)
@@ -232,9 +244,9 @@ struct SettingsView: View {
                 if let reset {
                     Button(action: reset) { Image(systemName: "arrow.counterclockwise.circle") }
                         .buttonStyle(.plain).foregroundStyle(.secondary)
-                        .help("\(label) 자동").accessibilityLabel("\(label) 자동")
+                        .help(L("%@ 자동", label)).accessibilityLabel(L("%@ 자동", label))
                 }
-            }.frame(width: 82, alignment: .leading)
+            }.frame(width: 100, alignment: .leading)
             Slider(value: snapped, in: range)
                 .accessibilityLabel(label).accessibilityValue(text)
                 .accessibilityAdjustableAction { direction in
@@ -242,11 +254,11 @@ struct SettingsView: View {
                     value.wrappedValue = min(range.upperBound, max(range.lowerBound, value.wrappedValue + delta))
                 }
             HStack(spacing: 3) {
-                adjustButton("minus", name: label + " 줄이기", disabled: value.wrappedValue <= range.lowerBound) {
+                adjustButton("minus", name: L("%@ 줄이기", label), disabled: value.wrappedValue <= range.lowerBound) {
                     value.wrappedValue = max(range.lowerBound, value.wrappedValue - step)
                 }
                 Text(text).monospacedDigit().font(.callout).frame(width: 50)
-                adjustButton("plus", name: label + " 늘리기", disabled: value.wrappedValue >= range.upperBound) {
+                adjustButton("plus", name: L("%@ 늘리기", label), disabled: value.wrappedValue >= range.upperBound) {
                     value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
                 }
             }
@@ -266,27 +278,27 @@ struct SettingsView: View {
 
     private var adjustments: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("크기와 위치").font(.headline)
+            Text(L("크기와 위치")).font(.headline)
             group {
-                adjustment("점 크기", value: $model.options.diameter, range: 3...10)
+                adjustment(L("점 크기"), value: $model.options.diameter, range: 3...10)
                 if hasBar {
                     Divider()
-                    adjustment("막대 길이", value: length, range: model.options.lengthRange) {
+                    adjustment(L("막대 길이"), value: length, range: model.options.lengthRange) {
                         model.options.barLength = 0
                     }
                 }
                 Divider()
-                adjustment("점 위치", value: position, range: model.options.insetRange) { model.options.offset = 0 }
+                adjustment(L("점 위치"), value: position, range: model.options.insetRange) { model.options.offset = 0 }
             }
             if !hasBar {
-                Text("막대 길이는 기본과 미니멀 스타일에서 조절할 수 있습니다.")
+                Text(L("막대 길이는 기본과 미니멀 스타일에서 조절할 수 있습니다."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             group {
-                adjustment(manual ? "불투명도" : "색상 대비", value: contrast, range: 0...100, step: 1)
+                adjustment(manual ? L("불투명도") : L("색상 대비"), value: contrast, range: 0...100, step: 1)
                 Divider()
                 HStack {
-                    let label = manual ? "백그라운드 앱 불투명도 절반으로 줄이기" : "백그라운드 앱 대비 절반으로 줄이기"
+                    let label = manual ? L("백그라운드 앱 불투명도 절반으로 줄이기") : L("백그라운드 앱 대비 절반으로 줄이기")
                     Text(label)
                     Spacer()
                     Toggle(label, isOn: $model.options.dimBackground)
@@ -297,35 +309,43 @@ struct SettingsView: View {
     }
 
     private var general: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("MacDockDots").font(.title3.bold())
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                        Text("버전 " + version).foregroundStyle(.secondary)
+                        Text(L("버전 %@", version)).foregroundStyle(.secondary)
                     }
                 }
+                Spacer()
+                Button(L("MacDockDots 정보"), action: model.about)
             }
             group {
                 HStack {
-                    Label("로그인 시 자동 실행", systemImage: "power")
+                    Label(L("언어"), systemImage: "globe")
+                    Spacer()
+                    LanguagePicker()
+                }.frame(height: 42)
+                Divider()
+                HStack {
+                    Label(L("로그인 시 자동 실행"), systemImage: "power")
                     Spacer()
                     if model.loginStatus == .requiresApproval {
-                        Button("승인 필요…") { SMAppService.openSystemSettingsLoginItems() }
+                        Button(L("승인 필요…")) { SMAppService.openSystemSettingsLoginItems() }
                             .controlSize(.small)
                     }
-                    Toggle("로그인 시 자동 실행", isOn: Binding(
+                    Toggle(L("로그인 시 자동 실행"), isOn: Binding(
                         get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
                         set: { model.setLogin($0) }
                     )).toggleStyle(.switch).labelsHidden().controlSize(.small)
-                }.frame(height: 50)
+                }.frame(height: 42)
                 Divider()
-                actionRow("권한 확인", symbol: "lock.shield", action: model.permissions)
+                actionRow(L("권한 확인"), symbol: "lock.shield", action: model.permissions)
                 Divider()
-                actionRow("재설치 및 제거", symbol: "shippingbox", action: model.manage)
+                actionRow(L("재설치 및 제거"), symbol: "shippingbox", action: model.manage)
             }
-            Text(manual ? "수동 색상은 Dock 접근 권한만 사용합니다." : "자동 대비에는 Dock 접근과 화면 기록 권한이 필요합니다.")
+            Text(manual ? L("수동 색상은 Dock 접근 권한만 사용합니다.") : L("자동 대비에는 Dock 접근과 화면 기록 권한이 필요합니다."))
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -337,27 +357,27 @@ struct SettingsView: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
             }
-            .frame(height: 50).contentShape(Rectangle())
+            .frame(height: 42).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
     private var footer: some View {
         HStack(spacing: 7) {
-            Circle().fill(model.status.contains("적용 중") ? Color.green : .secondary).frame(width: 7, height: 7)
-            Text(model.status).foregroundStyle(.secondary)
+            Circle().fill(model.status.count != nil ? Color.green : .secondary).frame(width: 7, height: 7)
+            Text(model.status.title).foregroundStyle(.secondary)
             Spacer()
             if section == .design || section == .adjustments {
                 Button { confirmingReset = true } label: {
-                    Label("기본값 복원", systemImage: "arrow.counterclockwise")
+                    Label(L("기본값 복원"), systemImage: "arrow.counterclockwise")
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
-                .alert("디자인을 기본값으로 복원할까요?", isPresented: $confirmingReset) {
-                    Button("취소", role: .cancel) {}
-                    Button("복원") {
+                .alert(L("디자인을 기본값으로 복원할까요?"), isPresented: $confirmingReset) {
+                    Button(L("취소"), role: .cancel) {}
+                    Button(L("복원")) {
                         model.colors.close()
                         model.options = DotOptions(mode: model.options.mode)
                     }
-                } message: { Text("색상 모드와 로그인 설정은 유지됩니다.") }
+                } message: { Text(L("색상 모드와 로그인 설정은 유지됩니다.")) }
             }
         }
         .font(.callout)
@@ -387,6 +407,7 @@ struct SettingsView: View {
 }
 
 private struct UpdateSettings: View {
+    @ObservedObject private var language = LanguageStore.shared
     @ObservedObject var updates: Updates
 
     var body: some View {
@@ -395,21 +416,18 @@ private struct UpdateSettings: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("MacDockDots").font(.title3.bold())
-                    let info = Bundle.main.infoDictionary
-                    let version = info?["CFBundleShortVersionString"] as? String ?? "–"
-                    let build = info?["CFBundleVersion"] as? String ?? "–"
-                    Text("버전 \(version) (빌드 \(build))").foregroundStyle(.secondary)
+                    Text(AppInfo.version).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(updates.available.map { "버전 \($0) 보기…" } ?? "지금 확인…") {
+                Button(updates.available.map { L("버전 %@ 보기…", $0) } ?? L("지금 확인…")) {
                     updates.check()
                 }.buttonStyle(.borderedProminent).disabled(!updates.canCheck)
             }
             VStack(spacing: 0) {
-                preference("자동으로 업데이트 확인", detail: "하루에 한 번 GitHub의 최신 정식 릴리스를 확인합니다.",
+                preference(L("자동으로 업데이트 확인"), detail: L("하루에 한 번 GitHub의 최신 정식 릴리스를 확인합니다."),
                            value: Binding(get: { updates.automatic }, set: updates.setAutomatic))
                 Divider()
-                preference("자동으로 다운로드 및 설치", detail: "새 버전을 미리 받아 앱을 종료할 때 설치합니다.",
+                preference(L("자동으로 다운로드 및 설치"), detail: L("새 버전을 미리 받아 앱을 종료할 때 설치합니다."),
                            value: Binding(get: { updates.install }, set: updates.setInstall))
                     .disabled(!updates.automatic)
             }
@@ -418,14 +436,16 @@ private struct UpdateSettings: View {
             .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.08)))
             HStack {
                 if let date = updates.lastCheck {
-                    Text("마지막 확인 시도 · " + date.formatted(date: .abbreviated, time: .shortened))
+                    let lastCheck = date.formatted(.dateTime.year().month().day().hour().minute()
+                        .locale(Locale(identifier: LanguageStore.shared.selection.rawValue)))
+                    Text(L("마지막 확인 시도 · %@", lastCheck))
                 } else {
-                    Text("아직 업데이트를 확인하지 않았습니다.")
+                    Text(L("아직 업데이트를 확인하지 않았습니다."))
                 }
                 Spacer()
-                Link("GitHub 릴리스 ↗", destination: Updates.releases)
+                Link(L("GitHub 릴리스 ↗"), destination: Updates.releases)
             }.font(.callout).foregroundStyle(.secondary)
-            Text("업데이트 확인 시 GitHub에 연결합니다. 자동 확인을 꺼도 ‘지금 확인’은 사용할 수 있습니다.")
+            Text(L("업데이트 확인 시 GitHub에 연결합니다. 자동 확인을 꺼도 ‘지금 확인’은 사용할 수 있습니다."))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -443,27 +463,28 @@ private struct UpdateSettings: View {
 }
 
 struct MaintenanceView: View {
+    @ObservedObject private var language = LanguageStore.shared
     let reinstall: () -> Void
     let repair: () -> Void
     let remove: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text("재설치 및 제거").font(.title2.bold())
-            Text("새 버전으로 교체").font(.headline)
-            Text("색상 모드와 스타일을 포함한 표시 설정을 백업합니다. 앱이 종료되면 Finder에서 같은 위치에 새 앱을 덮어쓰세요. 다음 실행 때 누락된 설정을 복원합니다.")
+            Text(L("재설치 및 제거")).font(.title2.bold())
+            Text(L("새 버전으로 교체")).font(.headline)
+            Text(L("색상 모드와 스타일을 포함한 표시 설정을 백업합니다. 앱이 종료되면 Finder에서 같은 위치에 새 앱을 덮어쓰세요. 다음 실행 때 누락된 설정을 복원합니다."))
                 .fixedSize(horizontal: false, vertical: true)
-            Button("설정 유지하고 종료", action: reinstall)
+            Button(L("설정 유지하고 종료"), action: reinstall)
             Divider()
-            Text("업데이트 후 권한이 인식되지 않을 때").font(.headline)
-            Text("허용되지 않은 권한을 선택해 이 앱의 등록만 초기화합니다. macOS에서 해당 권한을 다시 허용해야 합니다.")
+            Text(L("업데이트 후 권한이 인식되지 않을 때")).font(.headline)
+            Text(L("허용되지 않은 권한을 선택해 이 앱의 등록만 초기화합니다. macOS에서 해당 권한을 다시 허용해야 합니다."))
                 .fixedSize(horizontal: false, vertical: true)
-            Button("권한 등록 복구…", action: repair)
+            Button(L("권한 등록 복구…"), action: repair)
             Divider()
-            Text("앱 제거").font(.headline)
-            Text("자동 실행을 해제하고 저장한 설정과 재설치 백업을 지웁니다. 종료 후 Finder에서 선택된 앱을 휴지통으로 옮기세요. 남은 권한은 시스템 설정에서 해제할 수 있습니다.")
+            Text(L("앱 제거")).font(.headline)
+            Text(L("자동 실행을 해제하고 저장한 설정과 재설치 백업을 지웁니다. 종료 후 Finder에서 선택된 앱을 휴지통으로 옮기세요. 남은 권한은 시스템 설정에서 해제할 수 있습니다."))
                 .fixedSize(horizontal: false, vertical: true)
-            Button("설정 초기화 후 종료…", role: .destructive, action: remove)
+            Button(L("설정 초기화 후 종료…"), role: .destructive, action: remove)
         }
         .padding(22)
         .frame(width: 428, alignment: .leading)

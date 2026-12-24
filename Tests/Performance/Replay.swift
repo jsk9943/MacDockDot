@@ -28,7 +28,7 @@ final class ReplayControls {
     #else
     func refresh(ax: Bool, screen: Bool) {}
     #endif
-    func report(_ status: String) {}
+    func report(_ status: String, count: Int? = nil) {}
 }
 
 enum Replay {

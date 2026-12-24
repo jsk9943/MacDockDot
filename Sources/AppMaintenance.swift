@@ -19,9 +19,9 @@ struct LoginItem {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "macOS에서 앱을 찾지 못했습니다. 응용 프로그램 폴더에 설치한 앱을 다시 열어 주세요."
-            case .unchanged: return "로그인 항목 변경을 확인할 수 없습니다. 시스템 설정에서 MacDockDots 항목을 확인하세요."
-            case .temporaryLocation: return "임시 위치에서는 자동 실행을 설정할 수 없습니다. 앱을 종료하고 MacDockDots.app을 응용 프로그램 폴더에 복사한 뒤 그곳에서 다시 열어 주세요."
+            case .unavailable: return L("macOS에서 앱을 찾지 못했습니다. 응용 프로그램 폴더에 설치한 앱을 다시 열어 주세요.")
+            case .unchanged: return L("로그인 항목 변경을 확인할 수 없습니다. 시스템 설정에서 MacDockDots 항목을 확인하세요.")
+            case .temporaryLocation: return L("임시 위치에서는 자동 실행을 설정할 수 없습니다. 앱을 종료하고 MacDockDots.app을 응용 프로그램 폴더에 복사한 뒤 그곳에서 다시 열어 주세요.")
             }
         }
     }
@@ -97,7 +97,7 @@ struct ReinstallSettings {
             try FileManager.default.removeItem(at: url)
         }
         DotOptions.clear(preferences)
-        for key in ["settingsVersion", "SUEnableAutomaticChecks", "SUAutomaticallyUpdate",
+        for key in [LanguageStore.key, "settingsVersion", "SUEnableAutomaticChecks", "SUAutomaticallyUpdate",
                     "SULastCheckTime", "SUSkippedVersion", "SUHasLaunchedBefore"] {
             preferences.removeObject(forKey: key)
         }
@@ -114,7 +114,7 @@ enum PrivacyRepair: String, CaseIterable {
     case dock = "Accessibility"
     case screen = "ScreenCapture"
 
-    var title: String { self == .dock ? "손쉬운 사용" : "화면 기록" }
+    var title: String { self == .dock ? L("손쉬운 사용") : L("화면 기록") }
     var arguments: [String] { ["reset", rawValue, "local.macdockdots.app"] }
 
     // Run only from the explicit, confirmed repair action. Do not use a shell,

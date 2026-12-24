@@ -15,12 +15,12 @@ enum IndicatorStyle: String, CaseIterable, Codable {
 
     var title: String {
         switch self {
-        case .standard: return "기본"
-        case .classic: return "클래식"
-        case .minimal: return "미니멀"
-        case .neon: return "네온"
-        case .ring: return "링"
-        case .diamond: return "다이아몬드"
+        case .standard: return L("기본")
+        case .classic: return L("클래식")
+        case .minimal: return L("미니멀")
+        case .neon: return L("네온")
+        case .ring: return L("링")
+        case .diamond: return L("다이아몬드")
         }
     }
 }
