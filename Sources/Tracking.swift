@@ -103,3 +103,53 @@ extension Focus {
         }
     }
 }
+
+// Sample the pointer on the same frames as the AX reads. Its speed controls
+// confidence, but each icon has its own measured velocity during magnification.
+struct DockPredictor {
+    private var lastTime = -Double.infinity
+    private var lastPosition: CGFloat = 0
+    private var lastSpeed: CGFloat = 0
+
+    mutating func observe(cursor: CGPoint, at time: Double, lead: Double,
+                          previous: DockRow?, current: DockRow) -> DockProjection? {
+        let horizontal = current.edge == .bottom
+        let position = horizontal ? cursor.x : cursor.y
+        let dt = time - lastTime
+        let speed = (0.008...0.040).contains(dt) ? (position - lastPosition) / dt : 0
+        defer {
+            lastTime = time
+            lastPosition = position
+            lastSpeed = speed
+        }
+        guard let previous, previous.screen == current.screen, previous.edge == current.edge,
+              previous.icons.count == current.icons.count, current.screen.contains(cursor),
+              current.canvas.insetBy(dx: -145, dy: -145).contains(cursor),
+              speed * lastSpeed > 0, abs(speed) > 180, abs(speed) < 6000,
+              lead > 0 else { return nil }
+
+        // Ramp up only for fast sweeps. Never extrapolate beyond one sample.
+        let confidence = min(1, (abs(speed) - 180) / 420)
+        return DockProjection(previous: previous, pointer: position,
+                              factor: confidence * min(1, min(lead, 1.0 / 60) / dt))
+    }
+}
+
+struct DockProjection {
+    let previous: DockRow
+    let pointer: CGFloat
+    let factor: Double
+
+    // Compute in global Quartz coordinates. No extra array of predicted frames.
+    func offset(for icon: CGRect, at index: Int) -> CGFloat {
+        let horizontal = previous.edge == .bottom
+        let center = horizontal ? icon.midX : icon.midY
+        let size = horizontal ? icon.width : icon.height
+        guard abs(center - pointer) <= size * 4 else { return 0 }
+        let old = previous.icons[index]
+        let delta = center - (horizontal ? old.midX : old.midY)
+        guard abs(delta) >= 0.5, abs(delta) < size / 2 else { return 0 }
+        let limit = min(5, size / 8)
+        return max(-limit, min(limit, delta * factor))
+    }
+}

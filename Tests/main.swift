@@ -378,4 +378,78 @@ check(!budget.reduced(at: 1.03), "isolated slow reads do not throttle")
 budget.record(seconds: 0.02, at: 1.04)
 check(budget.reduced(at: 3.9) && !budget.reduced(at: 4.05), "recover after slow reads")
 
+// A pointer sweep can move different icons in opposite directions. Forecast
+// each from measured geometry, including vertical Docks on a secondary display.
+for edge in [Edge.bottom, .left, .right] {
+    let origin = edge.center(of: CGRect(x: -820, y: 160, width: 40, height: 40), on: screen, inset: 24)
+    func point(_ x: CGFloat) -> CGPoint { edge.offset(origin, along: x, inward: 0) }
+    func icon(_ x: CGFloat) -> CGRect {
+        let p = point(x)
+        return CGRect(x: p.x - 24, y: p.y - 24, width: 48, height: 48)
+    }
+    let row = DockRow(screen: screen, edge: edge, icons: [icon(0), icon(60), icon(300), icon(-60)])
+    let next = DockRow(screen: screen, edge: edge, icons: [icon(-4), icon(8 + 60), icon(304), icon(-92)])
+    var predictor = DockPredictor()
+    func observe(_ x: CGFloat, _ t: Double, lead: Double = 0.016) -> DockProjection? {
+        predictor.observe(cursor: point(x), at: t, lead: lead, previous: row, current: next)
+    }
+    check(observe(0, 0) == nil && observe(16, 0.016) == nil, "need consistent pointer direction")
+    let projection = observe(32, 0.032)!
+    check(abs(projection.offset(for: next.icons[0], at: 0) + 4) < 0.001, "per-icon velocity on \(edge)")
+    check(projection.offset(for: next.icons[1], at: 1) == 5, "cap lead distance")
+    check(projection.offset(for: next.icons[2], at: 2) == 0, "ignore distant icon")
+    check(projection.offset(for: next.icons[3], at: 3) == 0, "ignore layout jump")
+    check(projection.offset(for: row.icons[0], at: 0) == 0, "no drift for stationary icon")
+    check(observe(16, 0.048) == nil, "reverse cancels lead")
+    let reverse = observe(0, 0.064, lead: 0.008)!
+    check(abs(reverse.offset(for: next.icons[0], at: 0) + 2) < 0.001, "shorter presentation interval")
+    check(observe(0, 0.080) == nil, "stop cancels lead")
+    check(observe(1, 0.096) == nil && observe(2, 0.112) == nil, "slow movement stays measured")
+    check(observe(18, 0.128, lead: -1) == nil, "missed frame")
+    check(observe(34, 0.25) == nil, "stale measurements")
+    check(observe(50, 0.266) == nil, "do not reuse stale speed")
+    check(predictor.observe(cursor: point(66), at: 0.282, lead: 0.016, previous: row,
+                            current: DockRow(screen: screen, edge: edge, icons: [icon(0)])) == nil,
+          "no projection across membership changes")
+}
+
+// Compare next-frame position errors using a deterministic, synthetic zoom.
+func sweepError(lead: Double) -> (measured: Double, predicted: Double) {
+    let dt = 1.0 / 60
+    let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    func cursor(_ t: Double) -> CGPoint { CGPoint(x: 720 + 400 * sin(2 * .pi * t), y: 876) }
+    func geometry(_ t: Double) -> DockRow {
+        let pointer = cursor(t).x
+        let icons = (0..<20).map { i -> CGRect in
+            let x = CGFloat(274 + 48 * i)
+            let d = x - pointer
+            let w = exp(-d * d / (2 * 84 * 84))
+            let side = 48 + 24 * w
+            return CGRect(x: x + 0.5 * d * w - side / 2, y: 898 - side, width: side, height: side)
+        }
+        return DockRow(screen: display, edge: .bottom, icons: icons)
+    }
+    var predictor = DockPredictor()
+    var previous: DockRow?
+    var raw = 0.0, projected = 0.0
+    for frame in 0..<120 {
+        let t = Double(frame) * dt
+        let row = geometry(t), target = geometry(t + lead)
+        let forecast = predictor.observe(cursor: cursor(t), at: t, lead: lead, previous: previous, current: row)
+        for (i, icon) in row.icons.enumerated() {
+            let delta = target.icons[i].midX - icon.midX
+            raw += abs(delta)
+            projected += abs(delta - (forecast?.offset(for: icon, at: i) ?? 0))
+        }
+        previous = row
+    }
+    return (raw / 2400, projected / 2400)
+}
+for lead in [1.0 / 60, 1.0 / 120] {
+    let error = sweepError(lead: lead)
+    check(error.predicted < error.measured * 0.8, "reduce synthetic sweep error by at least 20%")
+    print(String(format: "Synthetic sweep, %.2f ms ahead, MAE %.3f -> %.3f pt",
+                 lead * 1000, error.measured, error.predicted))
+}
+
 print("Passed \(count) checks")
