@@ -12,7 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastRow: DockRow?
     private var apps = [Focus]()
     private var front: Focus?
-    private var palettes = [Palette]()
+    private var appearance: Appearance?
+    private var nativeEnabled = true
     private var detectedInset: CGFloat?
     private var lastSample: TimeInterval = -.infinity
     private var lastPermissionCheck: TimeInterval = -.infinity
@@ -37,6 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clock: Double { ProcessInfo.processInfo.systemUptime }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        do {
+            try ReinstallSettings.current.restoreIfNeeded()
+        } catch {
+            controls.showMessage("재설치 설정을 복원할 수 없습니다", "기존 설정으로 시작합니다. " + error.localizedDescription)
+        }
         controls.changed = { [weak self] in self?.reset() }
         controls.model.changed = { [weak self] in
             self?.draw(restyle: true)
@@ -59,29 +65,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let timer = Timer(timeInterval: 1.0 / 30, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         RunLoop.main.add(timer, forMode: .common)
         tick()
-        if authorized && UserDefaults.standard.string(forKey: "settingsVersion") != "1.1" {
-            openSettings()
-        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if authorized { openSettings() } else { controls.showSetup() }
+        if authorized { controls.showPreferences() } else { controls.showSetup() }
         return true
-    }
-
-    private func openSettings() {
-        controls.showPreferences()
-        UserDefaults.standard.set("1.1", forKey: "settingsVersion")
     }
 
     @objc private func sleep() { sleeping = true; reset() }
     @objc private func wake() { sleeping = false; reset() }
     @objc private func appsChanged() { forceDiscovery = true; lastSettingsCheck = -.infinity; nextRead = 0 }
 
-    @objc private func focusChanged() {
-        guard let app = NSWorkspace.shared.frontmostApplication,
+    @objc private func focusChanged(_ event: Notification? = nil) {
+        let activated = event?.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        guard let app = activated ?? NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        let active = Focus(path: app.bundleURL?.standardizedFileURL.path, bundleID: app.bundleIdentifier)
+        let active = Focus(path: app.bundleURL?.standardizedFileURL.path, bundleID: app.bundleIdentifier, title: app.localizedName)
         if front != active { front = active; draw(restyle: true) }
     }
 
@@ -93,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.hide()
         lastRow = nil
         detectedInset = nil
-        palettes = []
+        appearance = nil
         apps = []
         lastPermissionCheck = -.infinity
         lastSample = -.infinity
@@ -104,8 +103,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let prefs = UserDefaults.standard.persistentDomain(forName: "com.apple.dock")
         let orientation = Edge(rawValue: prefs?["orientation"] as? String ?? "") ?? .bottom
         let size = prefs?["tilesize"] as? Int
-        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier ?? 0
-        if edge != orientation || lastTileSize != size || pid != dockPID { reset() }
+        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: DockAccess.bundleID).first?.processIdentifier ?? 0
+        let enabled = prefs?["show-process-indicators"] as? Bool ?? true
+        if nativeEnabled != enabled || edge != orientation || lastTileSize != size || pid != dockPID { reset() }
+        nativeEnabled = enabled
         edge = orientation
         lastTileSize = size
         pid = dockPID
@@ -122,13 +123,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func tick() {
-        if sleeping || controls.paused {
+        if sleeping {
             controls.report("일시 정지됨")
             return
         }
         let now = clock
         if now - lastPermissionCheck > 1 {
-            let ax = AXIsProcessTrusted(), screen = CGPreflightScreenCaptureAccess()
+            let ax = DockAccess.allowed(), screen = CGPreflightScreenCaptureAccess()
             let wasAuthorized = authorized
             authorized = ax && screen
             if !authorized {
@@ -139,6 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controls.refresh(ax: ax, screen: screen)
             firstRun = false
             lastPermissionCheck = now
+        }
+        if controls.paused {
+            controls.report("일시 정지됨")
+            return
         }
         guard authorized else { return }
         if now - lastSettingsCheck > 2 { refreshEnvironment() }
@@ -191,20 +196,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let newApps = apps != identities
                 let moved = row != lastRow
                 if newApps {
+                    overlay.hide()
                     apps = identities
-                    palettes = []
+                    appearance = nil
                     lastSample = -.infinity
                 }
                 lastRow = row
                 if moved {
                     lastMove = clock
-                    if !newApps { draw(restyle: false) }
+                    if !newApps {
+                        lastSample = -.infinity
+                        draw(restyle: false)
+                    }
                 }
-                if palettes.isEmpty && clock - lastSample > 0.6 { sample(row) }
+                if appearance == nil && clock - lastSample > 0.6 { sample(row) }
             case .hidden, .unavailable:
                 if case .unavailable = result, !retry { retry = true; nextRead = 0; return }
                 overlay.hide()
-                if lastRow != nil { generation += 1; lastRow = nil; palettes = []; apps = [] }
+                if lastRow != nil { generation += 1; lastRow = nil; appearance = nil; apps = [] }
                 nextRead = clock + 0.22
                 if case .hidden = result { controls.report("Dock이 숨겨져 있습니다") }
                 else { controls.report("Dock 아이콘을 찾는 중") }
@@ -213,8 +222,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func draw(restyle: Bool) {
-        guard let row = lastRow, let native = detectedInset, palettes.count == apps.count else { return }
-        overlay.show(row: row, native: native, options: controls.model.options, palettes: palettes,
+        guard let row = lastRow, let native = detectedInset, let appearance else { return }
+        overlay.show(row: row, native: native, options: controls.model.options, appearance: appearance,
                      apps: apps, front: front, restyle: restyle)
     }
 
@@ -223,26 +232,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !sampling else { return }
         sampling = true
         lastSample = clock
-        let revision = generation, identities = apps, old = palettes
+        let revision = generation, identities = apps, prior = appearance?.ink, cover = nativeEnabled
         let options = controls.model.options, native = detectedInset
         Task {
             defer { sampling = false }
             do {
                 let image = try await SCScreenshotManager.captureImage(in: row.strip)
                 guard revision == generation, identities == apps else { return }
-                let result = await Task.detached(priority: .utility) { () -> (Double, [Palette])? in
+                let result = await Task.detached(priority: .utility) { () -> (Double, Appearance)? in
                     guard let pixels = Samples(image: image, rect: row.strip) else { return nil }
-                    let depth = native ?? pixels.nativeInset(for: row) ?? 8
-                    return (depth, pixels.palette(row: row, native: depth, inset: options.inset(from: depth), previous: old))
+                    let depth = native ?? (cover ? pixels.nativeInset(for: row) : nil) ?? 8
+                    return (depth, pixels.appearance(row: row, native: depth, inset: options.inset(from: depth), previous: prior, coverNative: cover))
                 }.value
                 guard revision == generation, identities == apps else { return }
                 guard let (depth, colors) = result else { throw CocoaError(.fileReadCorruptFile) }
-                if row != lastRow && !palettes.isEmpty { lastSample = -.infinity; return }
+                guard row == lastRow, options.offset == controls.model.options.offset,
+                      options.diameter == controls.model.options.diameter else {
+                    lastSample = -.infinity
+                    return
+                }
                 detectedInset = depth
                 if controls.model.native != depth { controls.model.native = depth }
-                palettes = colors
+                appearance = colors
                 draw(restyle: true)
-                controls.report("자동 대비 적용 중 · 앱 \(colors.count)개")
+                controls.report("자동 대비 적용 중 · 앱 \(apps.count)개")
             } catch {
                 guard revision == generation else { return }
                 controls.report("밝기 측정 실패 · 권한 확인 필요")
