@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import ServiceManagement
 import CoreGraphics
 import ApplicationServices
@@ -252,4 +253,32 @@ check(!FileManager.default.fileExists(atPath: migration.url.path), "remove backu
 check(PrivacyRepair.dock.arguments == ["reset", "Accessibility", "local.macdockdots.app"], "AX limited to this application")
 check(PrivacyRepair.screen.arguments == ["reset", "ScreenCapture", "local.macdockdots.app"], "screen limited to this application")
 
+// Permission guidance must never ask for a grant the user already gave.
+check(PermissionProgress().next == .dock, "start with Dock")
+check(PermissionProgress(dock: true).next == .screen, "advance to screen capture")
+check(PermissionProgress(screen: true).next == .dock, "keep existing screen grant")
+check(PermissionProgress(dock: true, screen: true).next == nil, "skip onboarding when complete")
+let guideSize = PermissionProgress.contentSize
+for displayX in [-1440, 0, 1440] {
+    let visible = CGRect(x: displayX, y: 72, width: 1440, height: 800)
+    for x in [0, 300, 700] {
+        let settings = CGRect(x: displayX + x, y: 120, width: 720, height: 688)
+        let origin = PermissionProgress.origin(for: guideSize, beside: settings, within: visible)
+        let guide = CGRect(origin: origin, size: guideSize)
+        check(visible.contains(guide), "keep guide on Settings display")
+        check(!settings.intersects(guide), "avoid Settings if a side is free")
+    }
+}
+let small = CGRect(x: 0, y: 64, width: 1024, height: 640)
+let narrow = PermissionProgress.origin(for: guideSize, beside: small, within: small)
+check(narrow.x < 24 && small.contains(CGRect(origin: narrow, size: guideSize)), "prefer sidebar on small screens")
+let unknown = PermissionProgress.origin(for: guideSize, beside: nil, within: small)
+check(small.contains(CGRect(origin: unknown, size: guideSize)), "guide is visible without window metadata")
+
+let menuImage = AppArtwork.menuIcon()
+check(menuImage.isTemplate && menuImage.size == NSSize(width: 18, height: 18), "template menu icon")
+check(menuImage.tiffRepresentation != nil, "menu icon renders")
+let iconFile = NSImage(contentsOfFile: "Resources/AppIcon.icns")
+let sizes = iconFile?.representations.filter { $0.pixelsWide == $0.pixelsHigh }.map(\.pixelsWide).sorted()
+check(sizes == [16, 32, 32, 64, 128, 256, 256, 512, 512, 1024], "all standard and retina icon sizes")
 print("Passed \(count) checks")

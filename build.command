@@ -9,7 +9,7 @@ if grep -qs kAXTrustedCheckOptionTargetBundleIdentifier "$axHeader"; then
     flags+=(-D HAS_AX_TARGET)
 fi
 if [[ "${1:-}" == "--test" ]]; then
-    swiftc "${flags[@]}" Sources/Indicator.swift Sources/Options.swift Sources/DockAccess.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
+    swiftc "${flags[@]}" Sources/Indicator.swift Sources/Options.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
     .build/tests
     exit
 fi
@@ -20,7 +20,7 @@ inputs() {
     printf '%s\n' "$identity" "${flags[@]}"
     xcrun --show-sdk-version
     swiftc --version
-    shasum -a 256 Info.plist build.command Sources/*.swift
+    shasum -a 256 Info.plist build.command Sources/*.swift Resources/AppIcon.icns
 }
 fingerprint="$(inputs | shasum -a 256)"
 # Avoid replacing an unchanged, already verified application when packaging.
@@ -34,7 +34,8 @@ if [[ -f "$binary" && -f .build/last-build ]] &&
 fi
 stage=$(mktemp -d "$PWD/.build/build.XXXXXXXX")
 target="$stage/MacDockDots.app"
-mkdir -p "$target/Contents/MacOS"
+mkdir -p "$target/Contents/MacOS" "$target/Contents/Resources"
+cp Resources/AppIcon.icns "$target/Contents/Resources/"
 plutil -lint Info.plist
 swiftc "${flags[@]}" -parse-as-library Sources/*.swift -o "$target/Contents/MacOS/MacDockDots"
 cp Info.plist "$target/Contents/Info.plist"
