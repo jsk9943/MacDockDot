@@ -24,6 +24,14 @@ enum Replay {
     static let scenario = CommandLine.arguments[1]
     static let seconds = Double(CommandLine.arguments[2])!
     static var start = 0.0
+    static var offsets = 0
+    static var mouse: ((NSEvent?) -> Void)?
+    static var sweeping: Bool { scenario == "sweep" || scenario == "sweep-low" }
+    static var pointer: CGPoint {
+        guard sweeping, start.isFinite else { return CGPoint(x: 700, y: 450) }
+        let t = ProcessInfo.processInfo.systemUptime - start
+        return CGPoint(x: 720 + 400 * sin(2 * .pi * t), y: 24)
+    }
     static var reads = 0, samples = 0, draws = 0, hides = 0, ticks = 0
     static let base = (0...20).map { Focus(path: "/Test/Item\($0).app", bundleID: "example.item\($0)") }
     static let image: CGImage = {
@@ -52,6 +60,19 @@ enum Replay {
 actor ReplayReader {
     func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String:String], force: Bool, discoveryInterval: Double = 1.2) -> Observation {
         Replay.reads += 1
+        if Replay.sweeping {
+            let pointer = Replay.pointer.x
+            var icons = [CGRect]()
+            for i in 0..<20 {
+                let x = CGFloat(274 + 48 * i)
+                let distance = x - pointer
+                let weight = exp(-distance * distance / (2 * 84 * 84))
+                let center = x + 0.5 * distance * weight
+                let size = 48 + 24 * weight
+                icons.append(CGRect(x: center - size / 2, y: 898 - size, width: size, height: size))
+            }
+            return .visible(DockRow(screen: screens[0], edge: edge, icons: icons), Array(Replay.base.prefix(20)))
+        }
         let t = max(0, ProcessInfo.processInfo.systemUptime - Replay.start - 0.5)
         let cycle = Int(t)
         let phase = min(1, (t - Double(cycle)) / 0.32)
@@ -88,6 +109,7 @@ final class ReplayLink {
     let target: AnyObject
     let selector: Selector
     var timer: Timer?
+    var targetTimestamp: Double { CACurrentMediaTime() + (timer?.fireDate.timeIntervalSinceNow ?? 0) }
     var preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
     init(target: AnyObject, selector: Selector) { self.target = target; self.selector = selector }
     func add(to loop: RunLoop, forMode mode: RunLoop.Mode) {
@@ -109,7 +131,10 @@ final class ReplayLink {
         let epoch = Date()
         Replay.start = ProcessInfo.processInfo.systemUptime
         Replay.reads = 0; Replay.samples = 0; Replay.draws = 0; Replay.hides = 0; Replay.ticks = 0
-        if Replay.scenario != "idle" {
+        if Replay.sweeping {
+            let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in Replay.mouse?(nil) }
+            RunLoop.main.add(timer, forMode: .common)
+        } else if Replay.scenario != "idle" {
             for i in 0..<Int(Replay.seconds) {
                 let launch = i % 2 == 0
                 func schedule(_ event: Notification.Name, _ offset: Double) {
@@ -131,8 +156,9 @@ final class ReplayLink {
         let elapsed = ProcessInfo.processInfo.systemUptime - Replay.start
         let after = Replay.usage()
         let pct = (after.cpu - before.cpu) / elapsed * 100
-        print(String(format: "%@,%.3f,%.4f,%.2f,%d,%d,%d,%d,%d", Replay.scenario, elapsed, pct, after.rss,
-                     Replay.ticks, Replay.reads, Replay.samples, Replay.draws, Replay.hides))
+        let row = String(format: "%@,%.3f,%.4f,%.2f,%d,%d,%d,%d,%d", Replay.scenario, elapsed, pct, after.rss,
+                         Replay.ticks, Replay.reads, Replay.samples, Replay.draws, Replay.hides)
+        print(CommandLine.arguments.contains("--prediction") ? row + ",\(Replay.offsets)" : row)
         withExtendedLifetime(app) {}
     }
 }

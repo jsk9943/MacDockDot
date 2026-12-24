@@ -35,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastPointerCheck = -Double.infinity
     private var motion = DockMotion()
     private var budget = ReadBudget()
+    private var predictor = DockPredictor()
+    private var projection: DockProjection?
+    private var magnification = false
     private var policy = TrackingPolicy.current(slowReads: false)
     private var reduceMotion = false
     private var lastFrame = -Double.infinity
@@ -102,7 +105,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // No keyboard or click events. The slow timer is also a fallback
             // when a movement notification is unavailable.
             mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
-                self?.checkPointer()
+                // During tracking the display callback samples the pointer instead.
+                if self?.link == nil { self?.checkPointer() }
             }
         }
     }
@@ -134,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         nextRead = 0
         guard authorized, !sleeping, !controls.paused, pid > 0 else { return }
         reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        clearPrediction()
         motion.appEvent(at: clock)
         beginTracking(on: lastRow?.screen ?? screens.first)
     }
@@ -152,6 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         link = nil
         monitorMouse(false)
         motion = DockMotion()
+        predictor = DockPredictor()
+        projection = nil
         unavailableSince = nil
         lastFrame = -.infinity
         overlay.hide()
@@ -168,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func refreshEnvironment() {
         let prefs = UserDefaults.standard.persistentDomain(forName: "com.apple.dock")
+        magnification = prefs?["magnification"] as? Bool ?? false
+        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let orientation = Edge(rawValue: prefs?["orientation"] as? String ?? "") ?? .bottom
         let size = prefs?["tilesize"] as? Int
         let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: DockAccess.bundleID).first?.processIdentifier ?? 0
@@ -221,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        checkPointer()
+        if link == nil { checkPointer() }
         if link != nil && !motion.tracking(at: now) { stopTracking() }
         if link == nil && (now >= nextRead || now >= motion.rediscoverAt) { requestPositions() }
         sampleIfNeeded()
@@ -230,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func checkPointer() {
         let now = clock
         guard authorized, !controls.paused, !sleeping, pid > 0, let primary = screens.first,
-              now - lastPointerCheck >= 1.0 / 60 else { return }
+              link != nil || now - lastPointerCheck >= 1.0 / 60 else { return }
         lastPointerCheck = now
         let pointer = NSEvent.mouseLocation
         let cursor = CGPoint(x: pointer.x, y: primary.height - pointer.y)
@@ -254,7 +263,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !reading && clock - lastFrame >= 0.8 / Double(policy.fps) { requestPositions() }
     }
 
+    private func clearPrediction() {
+        predictor = DockPredictor()
+        if projection != nil {
+            projection = nil
+            draw(restyle: false)
+        }
+    }
+
     private func stopTracking() {
+        clearPrediction()
         link?.invalidate()
         link = nil
         motion.finish()
@@ -269,8 +287,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         // Some displays deliver callbacks faster than the preferred range.
-        guard now - lastFrame >= 0.8 / Double(policy.fps), !reading else { return }
-        requestPositions()
+        guard now - lastFrame >= 0.8 / Double(policy.fps) else { return }
+        checkPointer()
+        if !reading { requestPositions() }
     }
 
     private func sampleIfNeeded() {
@@ -289,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reading = true
         let revision = generation
         let started = clock
+        let cursor = previousPointer
         lastFrame = started
         let followUp = motion.needsDiscovery(at: started)
         let force = forceDiscovery || followUp
@@ -310,6 +330,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let previous = lastRow, previous.screen != row.screen { reset(); return }
                 let newApps = apps != identities
                 let moved = lastRow.map { row.moved(from: $0) } ?? true
+                // Keep lastRow strictly measured for movement detection and sampling.
+                // Estimate the age of the geometry from the midpoint of the read.
+                let wasProjected = projection != nil
+                projection = nil
+                let elapsed = clock - started
+                if let link, magnification, !reduceMotion, !policy.constrained,
+                   !force, !newApps, motion.deadline <= started, elapsed < 0.014 {
+                    let lead = link.targetTimestamp - CACurrentMediaTime() + elapsed / 2
+                    let estimate = predictor.observe(cursor: cursor, at: started, lead: lead,
+                                                     previous: lastRow, current: row)
+                    if moved { projection = estimate }
+                } else {
+                    predictor = DockPredictor()
+                }
                 if moved || newApps {
                     var previous: [Int?]?
                     if newApps {
@@ -323,9 +357,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     motion.moved(at: lastMove)
                     lastSample = -.infinity
                     draw(restyle: newApps, previous: previous)
+                } else if wasProjected {
+                    draw(restyle: false)
                 }
                 sampleIfNeeded()
             case .hidden, .unavailable:
+                clearPrediction()
                 if case .unavailable = result {
                     // A disappearing AX item can invalidate one read during reflow.
                     // Retry briefly without blanking every surviving indicator.
@@ -355,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let row = lastRow, let native = detectedInset, let appearance else { return }
         overlay.show(row: row, native: native, options: controls.model.options, appearance: appearance,
                      apps: apps, front: front, restyle: restyle, previous: previous,
-                     bridgeJump: motion.deadline > clock && !reduceMotion)
+                     projection: projection, bridgeJump: motion.deadline > clock && !reduceMotion)
     }
 
     // Never put a screenshot or pixel processing in the position-update path.

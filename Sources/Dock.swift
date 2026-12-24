@@ -137,7 +137,8 @@ final class Overlay {
     }
 
     func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
-              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?, bridgeJump: Bool) {
+              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?,
+              projection: DockProjection?, bridgeJump: Bool) {
         guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
               apps.count == row.icons.count else { return }
         let frame = row.panelFrame(primaryHeight: primary.frame.height)
@@ -173,7 +174,9 @@ final class Overlay {
             let (mask, dot) = layers[i]
             let icon = row.icons[i]
             let horizontal = row.edge == .bottom
-            let along = horizontal ? icon.midX - canvas.minX : canvas.maxY - icon.midY
+            // The native-dot cover and the custom mark must move together.
+            let offset = projection?.offset(for: icon, at: i) ?? 0
+            let along = horizontal ? icon.midX + offset - canvas.minX : canvas.maxY - icon.midY - offset
             let position = horizontal ? CGPoint(x: along, y: inset)
                 : CGPoint(x: row.edge == .left ? inset : canvas.width - inset, y: along)
             if dot.position != position {

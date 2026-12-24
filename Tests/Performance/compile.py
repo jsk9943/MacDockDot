@@ -1,4 +1,4 @@
-"""Compile a headless replay from either 71070ac or the working tree.
+"""Compile a headless replay from a baseline or the working tree.
 
 Only adapt temporary copies in .build. Keep production timer, callbacks, state
 transitions, CALayer updates and pixel processing. No privacy prompts or live UI.
@@ -20,13 +20,13 @@ s = splice(s, '        running.removeAll', '        lastSettingsCheck = clock', 
 s = s.replace('Controls()', 'ReplayControls()').replace('NSWorkspace.shared.notificationCenter','Replay.workspace')
 s = s.replace('DockReader()', 'ReplayReader()').replace('SCScreenshotManager.captureImage', 'Replay.captureImage')
 s = s.replace('DockAccess.allowed()', 'Replay.allowed').replace('CGPreflightScreenCaptureAccess()', 'Replay.allowed')
-if 'private func monitorMouse(' in s:
-    s = splice(s,'    private func monitorMouse(', '    func applicationShouldHandleReopen', '    private func monitorMouse(_ enabled: Bool) {}\n')
-s = s.replace('NSEvent.mouseLocation', 'CGPoint(x: 700, y: 450)')
+s = s.replace('mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved)', 'Replay.mouse =')
+s = s.replace('NSEvent.mouseLocation', 'Replay.pointer')
+s = s.replace('private var magnification = false', 'private var magnification = true')
 s = s.replace('@objc private func tick() {','@objc private func tick() {\n        Replay.ticks += 1')
 s = s.replace('NSWorkspace.shared.accessibilityDisplayShouldReduceMotion', 'false')
 if (src / 'Tracking.swift').exists():
-    tracking = (src / 'Tracking.swift').read_text().replace('info.isLowPowerModeEnabled','(Replay.scenario == "low")')
+    tracking = (src / 'Tracking.swift').read_text().replace('info.isLowPowerModeEnabled','(Replay.scenario == "low" || Replay.scenario == "sweep-low")')
     (out / 'Tracking.swift').write_text(tracking)
 (out / 'Delegate.swift').write_text(adapt(s))
 d = (src / 'Dock.swift').read_text()
@@ -34,6 +34,8 @@ d = splice(d, 'actor DockReader', '@MainActor\nfinal class Overlay', '')
 d = splice(d, '    private let panel = NSPanel', '    private let root', '    private let panel = ReplayPanel()\n')
 d = splice(d, '    init() {\n        let view = NSView()', '    func hide()', '    init() {}\n')
 d = d.replace('let frame = row.panelFrame', 'Replay.draws += 1\n        let frame = row.panelFrame')
+if 'let offset = projection?' in d:
+    d = d.replace('let along = horizontal ?', 'if offset != 0 { Replay.offsets += 1 }\n            let along = horizontal ?')
 (out / 'Overlay.swift').write_text(adapt(d))
 files = [p for p in src.glob('*.swift') if p.name in ('Indicator.swift','Options.swift','DockAccess.swift')]
 if (src / 'Tracking.swift').exists(): files.append(out / 'Tracking.swift')
