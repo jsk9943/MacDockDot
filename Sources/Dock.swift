@@ -28,7 +28,7 @@ actor DockReader {
     private var lastDiscovery = -Double.infinity
     private var lastVisibilityCheck = -Double.infinity
     private let geometry = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
-    private let identity = [kAXSubroleAttribute, kAXIsApplicationRunningAttribute, kAXURLAttribute] as CFArray
+    private let identity = [kAXSubroleAttribute, kAXIsApplicationRunningAttribute, kAXURLAttribute, kAXTitleAttribute] as CFArray
 
     private func discover(_ pid: pid_t, running: [String: String]) -> Bool {
         let dock = AXUIElementCreateApplication(pid)
@@ -43,13 +43,16 @@ actor DockReader {
             AXUIElementSetMessagingTimeout(item, 0.08)
             let status = AXUIElementCopyMultipleAttributeValues(item, identity, [], &raw)
             if status == .cannotComplete { return false }
-            guard status == .success, let fields = raw as? [AnyObject], fields.count == 3,
+            guard status == .success, let fields = raw as? [AnyObject], fields.count == 4,
                   fields[0] as? String == kAXApplicationDockItemSubrole else { continue }
-            let url = fields[2] as? URL ?? (fields[2] as? String).flatMap { URL(string: $0) }
+            let url = (fields[2] as? URL) ?? (fields[2] as? String).flatMap {
+                $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : URL(string: $0)
+            }
             let path = url?.standardizedFileURL.path
             let id = path.flatMap { running[$0] }
             guard (fields[1] as? Bool) ?? (id != nil) else { continue }
-            active.append((item, Focus(path: path, bundleID: id)))
+            let bundleID = id ?? url.flatMap { $0.isFileURL ? Bundle(url: $0)?.bundleIdentifier : nil }
+            active.append((item, Focus(path: path, bundleID: bundleID, title: fields[3] as? String)))
         }
         targets = active
         return !active.isEmpty
@@ -89,10 +92,10 @@ actor DockReader {
         }
         guard (-4...36).contains(gap) else { return .hidden }
         if force || now - lastVisibilityCheck > 0.15 {
-            let system = AXUIElementCreateSystemWide()
-            AXUIElementSetMessagingTimeout(system, 0.12)
+            let dock = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(dock, 0.12)
             var hit: AXUIElement?
-            if AXUIElementCopyElementAtPosition(system, Float(center.x), Float(center.y), &hit) == .success,
+            if AXUIElementCopyElementAtPosition(dock, Float(center.x), Float(center.y), &hit) == .success,
                let hit {
                 var owner: pid_t = 0
                 if AXUIElementGetPid(hit, &owner) == .success, owner != pid { return .hidden }
@@ -101,10 +104,6 @@ actor DockReader {
         }
         return .visible(DockRow(screen: screen, edge: edge, icons: icons), apps)
     }
-}
-
-private extension RGB {
-    var cgColor: CGColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: 1).cgColor }
 }
 
 @MainActor
@@ -131,51 +130,52 @@ final class Overlay {
 
     func hide() { if panel.isVisible { panel.orderOut(nil) } }
 
-    private func circle() -> CALayer {
+    private func makeLayer() -> CALayer {
         let layer = CALayer()
-        layer.bounds = CGRect(x: 0, y: 0, width: 6, height: 6)
-        layer.cornerRadius = 3
         root.addSublayer(layer)
         return layer
     }
 
-    func show(row: DockRow, native: CGFloat, options: DotOptions, palettes: [Palette],
+    func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
               apps: [Focus], front: Focus?, restyle: Bool) {
-        guard let primary = NSScreen.screens.first, palettes.count == row.icons.count,
-              apps.count == palettes.count else { return }
+        guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
+              apps.count == row.icons.count else { return }
         let frame = row.panelFrame(primaryHeight: primary.frame.height)
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         let inset = options.inset(from: native)
-        let applyStyle = restyle || layers.count != palettes.count || !panel.isVisible
+        let applyStyle = restyle || layers.count != apps.count || !panel.isVisible
         let scale = panel.backingScaleFactor
+        let active = applyStyle ? front?.index(in: apps) : nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        while layers.count > palettes.count {
+        while layers.count > apps.count {
             let old = layers.removeLast()
             old.dot.removeFromSuperlayer()
             old.mask.removeFromSuperlayer()
         }
-        while layers.count < palettes.count { layers.append((circle(), circle())) }
+        while layers.count < apps.count { layers.append((makeLayer(), makeLayer())) }
         for i in layers.indices {
             let (mask, dot) = layers[i]
             let icon = row.icons[i]
             let point = row.edge.center(of: icon, on: row.screen, inset: inset)
+            let original = row.edge.center(of: icon, on: row.screen, inset: native)
             dot.position = row.local(point)
-            if inset != native {
-                mask.position = row.local(row.edge.center(of: icon, on: row.screen, inset: native))
-            }
+            mask.position = row.local(original)
             if applyStyle {
-                let palette = palettes[i]
-                let strength = options.strength(for: apps[i], front: front)
-                mask.isHidden = inset == native
-                mask.backgroundColor = palette.nativeBackground.cgColor
-                dot.backgroundColor = palette.background.mixed(with: palette.ink, strength: strength).cgColor
-                let border = palette.ink == .white ? NSColor.black : NSColor.white
-                dot.borderColor = border.withAlphaComponent(0.6 * strength).cgColor
+                let style = Mark(active: active == i, edge: row.edge, ink: appearance.ink,
+                                 options: options, hasFocus: front != nil)
+                mask.isHidden = appearance.patches[i] == nil
+                mask.bounds = CGRect(x: 0, y: 0, width: Appearance.patchSize, height: Appearance.patchSize)
+                mask.contentsScale = scale
+                mask.contents = appearance.patches[i]
+                dot.bounds = CGRect(origin: .zero, size: style.size)
+                dot.cornerRadius = options.diameter / 2
+                dot.opacity = Float(style.opacity)
+                dot.backgroundColor = NSColor(srgbRed: style.gray, green: style.gray, blue: style.gray, alpha: 1).cgColor
+                dot.borderColor = NSColor(white: style.border, alpha: 0.8).cgColor
                 dot.borderWidth = 1 / scale
                 dot.contentsScale = scale
-                mask.contentsScale = scale
             }
         }
         if !panel.isVisible { panel.orderFrontRegardless() }

@@ -66,6 +66,12 @@ enum Ink: Equatable {
     }
 }
 
+struct Appearance {
+    static let patchSize: CGFloat = 10
+    let ink: Ink
+    let patches: [CGImage?]
+}
+
 struct Samples {
     private let pixels: [UInt8]
     private let width: Int
@@ -107,32 +113,62 @@ struct Samples {
         return 0.2126 * lookup[Int(pixels[i])] + 0.7152 * lookup[Int(pixels[i+1])] + 0.0722 * lookup[Int(pixels[i+2])]
     }
 
-    func sample(at center: CGPoint, edge: Edge) -> (light: Double, rgb: RGB) {
-        // Median by luminance rejects the system dot, borders and stray moving dots.
-        var values = [(Double, Int)]()
-        for along: CGFloat in [-8, -7, -6, -5, 5, 6, 7, 8] {
+    func sample(at center: CGPoint, edge: Edge) -> Double {
+        // Keep clear of the active pill, which extends up to 8pt on either side.
+        var values = [Double]()
+        for along: CGFloat in [-11, -10, -9, 9, 10, 11] {
             for inward: CGFloat in [-1, 0, 1] {
-                let point = edge.offset(center, along: along, inward: inward)
-                values.append((light(point), index(point)))
+                values.append(light(edge.offset(center, along: along, inward: inward)))
             }
         }
-        values.sort { $0.0 < $1.0 }
-        let a = values[11], b = values[12]
-        func channel(_ n: Int) -> Double {
-            (Double(pixels[a.1 + n]) + Double(pixels[b.1 + n])) / 510
-        }
-        return ((a.0 + b.0) / 2, RGB(red: channel(0), green: channel(1), blue: channel(2)))
+        values.sort()
+        return (values[8] + values[9]) / 2
     }
 
-    func palette(row: DockRow, native: CGFloat, inset: CGFloat, previous: [Palette]) -> [Palette] {
-        row.icons.enumerated().map { i, icon in
-            let target = row.edge.center(of: icon, on: row.screen, inset: inset)
-            let original = row.edge.center(of: icon, on: row.screen, inset: native)
-            let color = sample(at: target, edge: row.edge)
-            let prior = previous.count == row.icons.count ? previous[i].ink : nil
-            let bg = inset == native ? color.rgb : sample(at: original, edge: row.edge).rgb
-            return Palette(ink: .contrasting(color.light, previous: prior), background: color.rgb, nativeBackground: bg)
+    func appearance(row: DockRow, native: CGFloat, inset: CGFloat,
+                    previous: Ink?, coverNative: Bool) -> Appearance {
+        let values = row.centers(inset: inset).map { sample(at: $0, edge: row.edge) }.sorted()
+        let n = values.count
+        let median = n > 0 ? (values[(n-1)/2] + values[n/2]) / 2 : 0
+        let ink = Ink.contrasting(median, previous: previous)
+        let patches = row.centers(inset: native).map {
+            coverNative ? patch(at: $0, edge: row.edge) : nil
         }
+        return Appearance(ink: ink, patches: patches)
+    }
+
+    // Reconstruct each scanline across the original indicator from two points
+    // on the same line. This preserves the highlight at the edge of the Dock.
+    func patch(at center: CGPoint, edge: Edge) -> CGImage? {
+        let scale = max(1, (CGFloat(width) / rect.width).rounded())
+        let side = Int(Appearance.patchSize * scale)
+        let half = Appearance.patchSize / 2
+        let horizontal = edge == .bottom
+        var rgba = [UInt8](repeating: 0, count: side * side * 4)
+        for line in 0..<side {
+            let across = (CGFloat(line) + 0.5) / scale - half
+            let inward = edge == .left ? across : -across
+            let a = index(edge.offset(center, along: -9, inward: inward))
+            let b = index(edge.offset(center, along: 9, inward: inward))
+            for sample in 0..<side {
+                let along = (CGFloat(sample) + 0.5) / scale - half
+                let alpha = min(1, max(0, half - hypot(along, across)))
+                guard alpha > 0 else { continue }
+                let t = (along + 9) / 18
+                let dst = 4 * (horizontal ? line * side + sample : sample * side + line)
+                for c in 0..<3 {
+                    let color = CGFloat(pixels[a+c]) * (1-t) + CGFloat(pixels[b+c]) * t
+                    rgba[dst+c] = UInt8((color * alpha).rounded())
+                }
+                rgba[dst+3] = UInt8((255 * alpha).rounded())
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: side * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
     // Only run while the panel is hidden. Look for a small round mark common to the icons.
