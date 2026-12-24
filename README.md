@@ -2,6 +2,10 @@
 
 Dock 배경이 어두우면 흰 점을, 밝으면 검은 점을 표시해 실행 중인 앱을 알아보기 쉽게 해 주는 macOS 메뉴 막대 앱입니다.
 
+**버전 1.4.1** · [개인정보 처리방침](PRIVACY.md) · [MIT 라이선스](LICENSE)
+
+화면 기록과 Dock 접근 권한을 사용합니다. 화면 이미지와 실행 앱 목록은 Mac 안에서만 처리하며 파일에 저장하거나 외부로 전송하지 않습니다.
+
 ## 설치 방법
 
 Apple Silicon(M 시리즈) Mac과 macOS 15.2 이상에서 사용할 수 있습니다. 설치용 DMG에는 실행 앱이 들어 있으며 Xcode가 필요 없습니다.
@@ -125,7 +129,7 @@ Apple Silicon(M 시리즈) Mac과 macOS 15.2 이상에서 사용할 수 있습�
 
 설치용 DMG가 없는 경우 이용하는 방법입니다. macOS 15.2 이상 SDK를 포함한 Xcode Command Line Tools가 필요합니다. 개발 도구가 없으면 터미널에서 `xcode-select --install`을 실행한 뒤 설치를 완료하세요.
 
-1. [소스 코드가 있는 브랜치](https://github.com/jsk9943/MacDockDot/tree/v0.0.1)에서 **Code → Download ZIP**을 선택하고 압축을 풉니다.
+1. [기본 브랜치](https://github.com/jsk9943/MacDockDot/tree/main)에서 **Code → Download ZIP**을 선택하고 압축을 풉니다.
 2. 기존 MacDockDots가 실행 중이면 종료합니다. 터미널에 `cd`를 입력하고 스페이스바를 한 번 누른 다음 Finder에서 `build.command`가 들어 있는 폴더를 터미널로 드래그하고 Return을 누릅니다.
 3. 아래 명령을 차례로 실행합니다. 첫 번째는 자동 검사이고 두 번째는 실행 앱 빌드입니다.
 
@@ -141,3 +145,7 @@ zsh build.command
 프로젝트 폴더에서 `zsh package.command`를 실행합니다. 소스, 빌드 설정, 도구 버전, 서명 정보가 그대로이고 기존 빌드의 내용과 서명이 유효하면 다시 서명하지 않고 기존 앱을 사용합니다. 검사와 빌드를 마치면 앱과 응용 프로그램 폴더 바로가기를 포함한 DMG를 만들고 체크섬을 확인합니다. 파일 이름에는 앱 버전과 빌드한 Mac의 CPU 아키텍처가 포함됩니다. 이 명령은 GitHub에 파일을 올리지 않습니다.
 
 배포할 때는 동일한 Apple 발급 코드 서명 인증서를 유지하는 편이 좋습니다. 키체인에 인증서와 개인 키가 준비된 경우 `MACDOCKDOTS_SIGN_IDENTITY` 환경 변수에 서명 ID 이름을 지정할 수 있습니다. 지정하지 않으면 로컬 서명을 사용합니다. 패키징 명령에는 Apple 공증이나 GitHub 업로드가 포함되지 않습니다.
+
+## 라이선스
+
+MacDockDots는 [MIT 라이선스](LICENSE)로 배포합니다. 수정, 재배포, 상업적 이용이 가능합니다. 소프트웨어의 사본이나 상당 부분을 배포할 때는 저작권 표시와 라이선스 전문을 포함해 주세요.
