@@ -2,13 +2,14 @@ import AppKit
 import SwiftUI
 
 struct PermissionProgress: Equatable {
-    static let contentSize = CGSize(width: 356, height: 500)
-    var dock = false
+    static let contentSize = CGSize(width: 380, height: 548)
+    var dock = DockAccess.State.missing
     var screen = false
+    var mode = ColorMode.automatic
 
     var next: PrivacyRepair? {
-        if !dock { return .dock }
-        return screen ? nil : .screen
+        if dock != .ready { return .dock }
+        return mode.needsScreen && !screen ? .screen : nil
     }
 
     static func origin(for size: CGSize, beside settings: CGRect?, within visible: CGRect) -> CGPoint {
@@ -33,7 +34,7 @@ struct PermissionProgress: Equatable {
 @MainActor
 final class PermissionGuide: ObservableObject {
     @Published private(set) var progress = PermissionProgress()
-    enum Example { case enable, add, target }
+    enum Example { case enable, add }
     @Published var example = Example.enable {
         didSet { if oldValue != example { copied = false } }
     }
@@ -44,10 +45,11 @@ final class PermissionGuide: ObservableObject {
     private var lastOrigin: CGPoint?
     private var userMoved = false
 
-    func refresh(dock: Bool, screen: Bool, window: NSPanel) {
-        let state = PermissionProgress(dock: dock, screen: screen)
+    func refresh(dock: DockAccess.State, screen: Bool, mode: ColorMode, window: NSPanel) {
+        let state = PermissionProgress(dock: dock, screen: screen, mode: mode)
+        if progress.mode != mode { stop(window) }
         if state != progress {
-            if progress.next != state.next {
+            if progress.next != state.next || state.dock == .denied {
                 failed = false
                 example = .enable
                 copied = false
@@ -112,6 +114,7 @@ final class PermissionGuide: ObservableObject {
 
 struct PermissionGuideView: View {
     @ObservedObject var guide: PermissionGuide
+    let selectMode: (ColorMode) -> Void
     let open: (PrivacyRepair) -> Void
     let reveal: () -> Void
     let restart: () -> Void
@@ -147,11 +150,9 @@ struct PermissionGuideView: View {
         switch example {
         case .add:
             return "아래에서 앱 경로를 복사한 뒤 목록 아래 +를 누르세요. 파일 선택 창에서 ⇧⌘G를 누르고 경로를 붙여 넣으세요."
-        case .target:
-            return "‘앱 선택’을 누르고 Dock만 선택하세요. 찾기 어렵다면 파일 선택 창에서 ⇧⌘G로 경로를 붙여 넣으세요."
         case .enable:
             if step == .screen { return "MacDockDots의 화면 기록을 켜세요. 종료 후 다시 열라는 메시지가 나오면 다시 여세요." }
-            if scoped { return "MacDockDots를 켜세요. 제어할 앱을 물어보면 ‘앱 선택’을 눌러 Dock만 선택하세요." }
+            if scoped { return "MacDockDots를 켜세요. ‘앱 선택’으로 Dock을 허용해도 실제 접근이 거부될 수 있습니다. 앱이 직접 연결을 확인합니다." }
             return "목록에서 MacDockDots 오른쪽 스위치를 켜세요. Mac에서 인증을 요청하면 승인하세요."
         }
     }
@@ -187,11 +188,7 @@ struct PermissionGuideView: View {
             }
             Divider()
             HStack {
-                if example == .target {
-                    Text("제어할 앱").font(.headline)
-                    Spacer()
-                    highlight { Text("앱 선택").padding(.horizontal, 6) }
-                } else if example == .add {
+                if example == .add {
                     highlight { Image(systemName: "plus").frame(width: 19, height: 19) }
                     Image(systemName: "minus").foregroundStyle(.tertiary)
                 } else {
@@ -224,18 +221,17 @@ struct PermissionGuideView: View {
             Picker("안내할 위치", selection: $guide.example) {
                 Text("스위치 켜기").tag(Example.enable)
                 Text("목록에 없을 때").tag(Example.add)
-                if scoped && step == .dock { Text("Dock 선택").tag(Example.target) }
             }
             .labelsHidden().pickerStyle(.segmented)
             illustration(step)
             Text(instruction(step)).fixedSize(horizontal: false, vertical: true)
             if example != .enable {
                 Button {
-                    let path = example == .target ? "/System/Library/CoreServices/Dock.app" : Bundle.main.bundleURL.path
+                    let path = Bundle.main.bundleURL.path
                     NSPasteboard.general.clearContents()
                     guide.copied = NSPasteboard.general.setString(path, forType: .string)
                 } label: {
-                    Label(guide.copied ? "경로 복사됨" : example == .target ? "Dock 경로 복사" : "MacDockDots 경로 복사",
+                    Label(guide.copied ? "경로 복사됨" : "MacDockDots 경로 복사",
                           systemImage: guide.copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(.link)
@@ -268,21 +264,73 @@ struct PermissionGuideView: View {
         }
     }
 
-    var body: some View {
-        VStack(spacing: 15) {
+    private var denied: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Dock이 접근을 거부했습니다", systemImage: "lock.trianglebadge.exclamationmark")
+                .font(.title2.bold())
+            Text("권한이 등록되어 있지만 Dock 아이콘 목록을 읽을 수 없습니다. 자동 대비와 수동 색상 모두 이 목록이 필요합니다.")
+            if scoped {
+                Text("‘앱 선택’으로 Dock만 허용한 경우").font(.headline)
+                Text("시스템 설정에서 MacDockDots의 접근 범위를 확인하세요. 선택 창이 보이지 않으면 이 앱만 목록에서 제거한 후 다시 추가할 수 있습니다.")
+                Text("‘시스템 및 앱 보호 기능 오버라이드 허용’은 Mac과 다른 앱도 제어할 수 있는 권한입니다. 앱을 신뢰하고 동의할 때만 선택하세요.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("손쉬운 사용에서 현재 실행 중인 MacDockDots의 권한을 확인하고 앱을 다시 실행하세요.")
+            }
+            Button("Finder에서 앱 보기", action: reveal).buttonStyle(.link)
+            Spacer(minLength: 0)
+            if guide.failed {
+                Text("시스템 설정 → 개인정보 보호 및 보안 → \(pane(.dock))").font(.callout)
+            }
+            Button { open(.dock) } label: {
+                Label("Dock 접근 설정 열기", systemImage: "gearshape").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).controlSize(.large)
             HStack {
-                badge("Dock 접근", .dock, done: guide.progress.dock)
+                Button("앱 다시 실행", action: restart)
+                Spacer()
+                Button("닫기", action: close)
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Picker("색상 모드", selection: Binding(get: { guide.progress.mode }, set: selectMode)) {
+                Text("자동 대비").tag(ColorMode.automatic)
+                Text("수동 색상 · 화면 기록 없이").tag(ColorMode.manual)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            HStack {
+                badge("Dock 접근", .dock, done: guide.progress.dock == .ready)
                 Rectangle().fill(.secondary.opacity(0.3)).frame(height: 1).padding(.horizontal, 6)
-                badge("화면 기록", .screen, done: guide.progress.screen)
+                if guide.progress.mode.needsScreen {
+                    badge("화면 기록", .screen, done: guide.progress.screen)
+                } else {
+                    Text("화면 기록 불필요").foregroundStyle(.secondary)
+                }
             }
             Divider()
-            if let step = guide.progress.next {
+            if guide.progress.dock == .denied {
+                denied
+            } else if guide.progress.dock == .waiting || guide.progress.dock == .checking {
+                Spacer()
+                ProgressView().controlSize(.small)
+                Text(guide.progress.dock.message)
+                Text("Dock이 응답하면 자동으로 다시 확인합니다.").foregroundStyle(.secondary)
+                Spacer()
+                Button("닫기", action: close)
+            } else if let step = guide.progress.next {
                 instructions(step)
             } else {
                 Spacer()
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
-                Text("두 권한을 모두 허용했습니다").font(.title2.bold())
-                Text("메뉴 막대의 \(Image(nsImage: AppArtwork.menuIcon())) 아이콘을 누르면 점의 크기와 대비를 조절할 수 있습니다.")
+                Text(guide.progress.mode.needsScreen ? "두 권한을 모두 허용했습니다" : "Dock 접근을 허용했습니다")
+                    .font(.title2.bold())
+                if guide.progress.mode == .manual {
+                    Text("점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 ‘열려 있는 응용 프로그램에 대한 표시기 보기’를 끄세요.")
+                        .multilineTextAlignment(.center)
+                }
+                Text("메뉴 막대의 \(Image(nsImage: AppArtwork.menuIcon())) 아이콘에서 인디케이터 색상과 스타일을 바꿀 수 있습니다.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Spacer()
                 Button("완료", action: close).controlSize(.large).buttonStyle(.borderedProminent)

@@ -13,6 +13,8 @@ if [[ "${1:-}" == "--test" ]]; then
     .build/tests
     exit
 fi
+sparkle=$(./scripts/sparkle.zsh)
+flags+=(-F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
 app="$PWD/MacDockDots.app"
 identity="${MACDOCKDOTS_SIGN_IDENTITY:--}"
 binary="$app/Contents/MacOS/MacDockDots"
@@ -20,14 +22,14 @@ inputs() {
     printf '%s\n' "$identity" "${flags[@]}"
     xcrun --show-sdk-version
     swiftc --version
-    shasum -a 256 Info.plist build.command Sources/*.swift Resources/AppIcon.icns
+    shasum -a 256 Info.plist build.command scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns LICENSE
 }
 fingerprint="$(inputs | shasum -a 256)"
 # Avoid replacing an unchanged, already verified application when packaging.
 if [[ -f "$binary" && -f .build/last-build ]] &&
    [[ "${1:-}" != "--force" ]] &&
    cmp -s Info.plist "$app/Contents/Info.plist" &&
-   codesign --verify --strict "$app" 2>/dev/null &&
+   codesign --verify --deep --strict "$app" 2>/dev/null &&
    [[ "$(cat .build/last-build)" == "$(printf '%s\n' "$fingerprint"; shasum -a 256 "$binary")" ]]; then
     echo "변경 사항 없음 · 기존 앱 사용"
     exit
@@ -36,16 +38,29 @@ stage=$(mktemp -d "$PWD/.build/build.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 target="$stage/MacDockDots.app"
 mkdir -p "$target/Contents/MacOS" "$target/Contents/Resources"
-cp Resources/AppIcon.icns "$target/Contents/Resources/"
+cp Resources/AppIcon.icns LICENSE "$target/Contents/Resources/"
+cp "$sparkle/LICENSE" "$target/Contents/Resources/Sparkle-LICENSE"
+framework="$target/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$target/Contents/Frameworks"
+ditto --norsrc "$sparkle/Sparkle.framework" "$framework"
 plutil -lint Info.plist
 swiftc "${flags[@]}" -parse-as-library Sources/*.swift -o "$target/Contents/MacOS/MacDockDots"
 cp Info.plist "$target/Contents/Info.plist"
 signFlags=(--force --sign "$identity" --identifier local.macdockdots.app)
 if [[ "$identity" != "-" ]]; then
     signFlags+=(--options runtime)
+    nested=(--force --sign "$identity" --options runtime)
+    if [[ "$identity" == "Developer ID Application:"* ]]; then
+        nested+=(--timestamp)
+        signFlags+=(--timestamp)
+    fi
+    root="$framework/Versions/Current"
+    for component in "$root"/XPCServices/*.xpc "$root/Autoupdate" "$root/Updater.app" "$framework"; do
+        codesign "${nested[@]}" "$component"
+    done
 fi
 codesign "${signFlags[@]}" "$target"
-codesign --verify --strict "$target"
+codesign --verify --deep --strict "$target"
 # Login item bookmarks can follow a moved .app into the staging directory.
 # Atomically swap only Contents, keeping the registered directory in place.
 if [[ -e "$app" || -L "$app" ]]; then

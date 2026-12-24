@@ -4,8 +4,16 @@ import QuartzCore
 
 final class ReplayControls {
     final class Model {
+        #if HAS_MANUAL_MODE
+        var changed: (DotOptions) -> Void = { _ in }
+        var options = DotOptions(mode: Replay.scenario == "manual" ? .manual : .automatic) {
+            didSet { changed(oldValue) }
+        }
+        init() { Replay.model = self }
+        #else
         var changed: () -> Void = {}
         let options = DotOptions()
+        #endif
         var native: CGFloat = 8
     }
     let model = Model()
@@ -13,14 +21,34 @@ final class ReplayControls {
     var paused = false
     var needsRefresh = false
     func showPreferences() {}
-    func showSetup() {}
+    func showSetup() { Replay.setupCount += 1 }
+    #if HAS_DOCK_PROBE
+    func checkDock(recheck: Bool = false) -> DockAccess.State { Replay.dockState }
+    func refresh(dock: DockAccess.State, screen: Bool) {}
+    #else
     func refresh(ax: Bool, screen: Bool) {}
+    #endif
     func report(_ status: String) {}
 }
 
 enum Replay {
     static let workspace = NotificationCenter()
     static let allowed = true
+    static var setupCount = 0
+    #if HAS_DOCK_PROBE
+    static var dockState: DockAccess.State = scenario == "denied" ? .denied : .ready
+    #endif
+    static var screenAccess: Bool {
+        #if HAS_MANUAL_MODE
+        precondition(model?.options.mode == .automatic, "screen access checked in manual mode")
+        #endif
+        return scenario != "manual"
+    }
+    #if HAS_MANUAL_MODE
+    static weak var model: ReplayControls.Model?
+    static var manualDraws = 0
+    static var captures = 0
+    #endif
     static let scenario = CommandLine.arguments[1]
     static let seconds = Double(CommandLine.arguments[2])!
     static var start = 0.0
@@ -44,6 +72,14 @@ enum Replay {
     }()
 
     static func captureImage(in rect: CGRect) async throws -> CGImage {
+        #if HAS_MANUAL_MODE
+        captures += 1
+        if scenario == "switch" && captures == 1 {
+            // Return an old screenshot only after the app has switched modes.
+            await MainActor.run { model?.options.mode = .manual }
+            try await Task.sleep(nanoseconds: 150_000_000)
+        }
+        #endif
         samples += 1
         return image.cropping(to: CGRect(origin: .zero, size: CGSize(width: rect.width * 2, height: 44)))!
     }
@@ -128,6 +164,16 @@ final class ReplayLink {
         Replay.start = .infinity
         app.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+        #if HAS_DOCK_PROBE
+        if Replay.scenario == "denied" {
+            precondition(Replay.setupCount == 1 && Replay.reads == 0 && Replay.captures == 0)
+            Replay.dockState = .ready
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+            precondition(Replay.setupCount == 1 && Replay.reads > 0 && Replay.captures > 0 && Replay.draws > 0)
+            print("Passed Dock denial and recovery checks")
+            return
+        }
+        #endif
         let epoch = Date()
         Replay.start = ProcessInfo.processInfo.systemUptime
         Replay.reads = 0; Replay.samples = 0; Replay.draws = 0; Replay.hides = 0; Replay.ticks = 0
@@ -153,6 +199,21 @@ final class ReplayLink {
         }
         let before = Replay.usage()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: Replay.seconds))
+        #if HAS_MANUAL_MODE
+        if Replay.scenario == "manual" || Replay.scenario == "switch" {
+            precondition(Replay.manualDraws > 0, "no manual indicators drawn")
+            precondition(Replay.captures == (Replay.scenario == "manual" ? 0 : 1), "unexpected screenshot")
+            Replay.model?.options.mode = .automatic
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.7))
+            if Replay.scenario == "manual" {
+                precondition(Replay.captures == 0, "capture despite denied access")
+            } else {
+                precondition(Replay.captures > 1, "automatic capture did not resume")
+            }
+            print("Passed \(Replay.scenario) mode checks")
+            return
+        }
+        #endif
         let elapsed = ProcessInfo.processInfo.systemUptime - Replay.start
         let after = Replay.usage()
         let pct = (after.cpu - before.cpu) / elapsed * 100

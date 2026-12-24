@@ -55,7 +55,7 @@ for edge in [Edge.bottom, .left, .right] {
             let samples = render(row, scale: scale, radius: 2, depth: depth)
             let inset = samples.nativeInset(for: row) ?? -100
             check(abs(inset - depth) <= 1, "automatic position \(edge) \(scale) \(depth) -> \(inset)")
-            let overlay = render(row, scale: scale, radius: 3.5, depth: depth)
+            let overlay = render(row, scale: scale, radius: 10.5, depth: depth)
             for (i,p) in row.centers(inset: depth).enumerated() {
                 let light = overlay.sample(at: p, edge: edge)
                 check(Ink.contrasting(light) == (i == 0 ? .white : .black), "background ignores overlay")
@@ -94,12 +94,56 @@ for diameter in stride(from: 3.0, through: 10.0, by: 0.5) {
         let front = Mark(active: true, edge: edge, ink: .white, options: options)
         let back = Mark(active: false, edge: edge, ink: .white, options: options)
         check(back.size == CGSize(width: diameter, height: diameter), "dot diameter")
-        check(front.gray == back.gray && front.size != back.size, "distinguish even with dimming off")
+        check(front.color == back.color && front.size != back.size, "distinguish even with dimming off")
         check((edge == .bottom ? front.size.width : front.size.height) > diameter, "bar direction")
     }
     check(options.insetRange.lowerBound > diameter/2 && options.insetRange.upperBound < 22-diameter/2, "no clipping")
 }
 options.diameter = 7.5
+for style in IndicatorStyle.allCases {
+    var look = DotOptions(mode: .manual, style: style, activeColor: RGB(0x0157F0), backgroundColor: RGB(0xF56A10))
+    for edge in [Edge.left, .bottom, .right] {
+        for diameter in [3.0, 6.5, 10.0] {
+            look.diameter = diameter
+            for active in [false, true] {
+                let mark = Mark(active: active, edge: edge, ink: .black, options: look)
+                let other = Mark(active: active, edge: edge, ink: .white, options: look)
+                check(mark.color == other.color, "manual color ignores background")
+                check(RGB(mark.color) == (active ? look.activeColor : look.backgroundColor), "color by role")
+                check(mark.opacity == (active ? 1 : 0.5), "manual dimming")
+                check(mark.glow == (style == .neon), "glow preset")
+                check(mark.path.boundingBoxOfPath == CGRect(origin: .zero, size: mark.size), "path fits layer")
+                let center = CGPoint(x: mark.size.width / 2, y: mark.size.height / 2)
+                let hollow = !active && (style == .diamond || style == .ring)
+                check(mark.path.contains(center, using: .evenOdd) != hollow, "center fill by role")
+                let depth = edge == .bottom ? mark.size.height : mark.size.width
+                check(depth + mark.lineWidth(scale: 1) <= 2 * look.insetRange.lowerBound, "within Dock strip")
+                if style == .minimal {
+                    check(edge == .bottom ? mark.size.width > depth : mark.size.height > depth, "minimal orientation")
+                }
+            }
+        }
+    }
+    look.showBorder = false
+    look.contrast = 0
+    let off = Mark(active: true, edge: .left, ink: .black, options: look)
+    check(off.border == nil && off.lineWidth(scale: 2) == 0 && off.opacity == 0, "disable border and opacity")
+}
+let mixed = DotOptions(activeSource: .custom)
+check(Mark(active: true, edge: .bottom, ink: .black, options: mixed).color == mixed.activeColor.color,
+      "override active color in automatic mode")
+check(Mark(active: false, edge: .bottom, ink: .black, options: mixed).color != mixed.activeColor.color,
+      "retain automatic background color")
+check(DotOptions(diameter: 10, barLength: 6).length > 10, "bar remains distinct after size increase")
+check(DotOptions(barLength: 15.5).length == 15.5, "user bar length")
+for edge in [Edge.bottom, .left, .right] {
+    for style in [IndicatorStyle.standard, .minimal] {
+        let mark = Mark(active: true, edge: edge, ink: .white, options: DotOptions(style: style, barLength: 20))
+        check((edge == .bottom ? mark.size.width : mark.size.height) == 20, "20pt bar")
+    }
+}
+check(DotOptions(diameter: 10).length == 20, "automatic bar up to 20")
+check(DotOptions(barLength: 24).length == 20, "rendering limit")
 let normal = DockRow(screen: screen, edge: .bottom, icons: [
     CGRect(x: -900, y: 610, width: 48, height: 48), CGRect(x: -840, y: 610, width: 48, height: 48)])
 let enlarged = DockRow(screen: screen, edge: .bottom, icons: [
@@ -115,8 +159,8 @@ for ink in [Ink.black, .white] {
     let defaults = DotOptions()
     let active = Mark(active: true, edge: .bottom, ink: ink, options: defaults)
     let background = Mark(active: false, edge: .bottom, ink: ink, options: defaults)
-    check(active.gray == (ink == .white ? 1 : 0), "solid active mark")
-    check(background.gray != active.gray && background.opacity == 1, "uniform background shade")
+    check(active.color.redComponent == (ink == .white ? 1 : 0), "solid active mark")
+    check(background.color != active.color && background.opacity == 1, "uniform background shade")
     check(Mark(active: true, edge: .left, ink: ink, options: DotOptions(contrast: 0)).opacity == 0, "hidden at zero")
 }
 
@@ -131,7 +175,9 @@ for edge in [Edge.bottom, .left, .right] {
         for y in 0..<h {
             for x in 0..<w {
                 let distance = hypot((Double(x)+0.5)/Double(scale)-22, (Double(y)+0.5)/Double(scale)-22)
-                let gray = distance < 2.8 ? UInt8(0) : reference(x, y)
+                // Simulate a long bar covering the former ±9pt sample points.
+                let along = abs(Double(edge == .bottom ? x : y) / Double(scale) - 22)
+                let gray = distance < 2.8 || (8...10).contains(along) ? UInt8(0) : reference(x, y)
                 for c in 0...2 { data[(y*w+x)*4+c] = gray }
             }
         }
@@ -247,11 +293,17 @@ defer {
     prefs.removePersistentDomain(forName: suite)
     try? FileManager.default.removeItem(at: folder)
 }
-let custom = DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false)
+let legacy = Data(#"{"contrast":76,"diameter":8.5,"offset":-2.5,"dimBackground":false}"#.utf8)
+let old = try JSONDecoder().decode(DotOptions.self, from: legacy)
+check(old == DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false), "1.4 backup defaults")
+let custom = DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false,
+                        mode: .manual, style: .diamond, activeColor: RGB(0), backgroundColor: RGB(0xFA7127),
+                        activeSource: .accent, showBorder: false, barLength: 20)
 try migration.prepare(custom)
 let savedData = try Data(contentsOf: migration.url)
 let keys = try JSONSerialization.jsonObject(with: savedData) as! [String: Any]
-check(Set(keys.keys) == Set(["contrast", "diameter", "offset", "dimBackground"]), "display preferences only")
+check(Set(keys.keys) == Set(["contrast", "diameter", "offset", "dimBackground", "mode", "style",
+                              "activeColor", "backgroundColor", "activeSource", "showBorder", "barLength"]), "display preferences only")
 try migration.restoreIfNeeded(prefs)
 check(DotOptions.load(from: prefs) == custom, "fill all missing display preferences")
 check(!FileManager.default.fileExists(atPath: migration.url.path), "one time migration")
@@ -260,6 +312,11 @@ prefs.set(0, forKey: "dotContrast")
 prefs.removeObject(forKey: "dotOffset")
 try migration.restoreIfNeeded(prefs)
 check(DotOptions.load(from: prefs).contrast == 0 && DotOptions.load(from: prefs).offset == -2.5, "preserve explicit zero")
+try migration.prepare(DotOptions(barLength: 20.5))
+do {
+    try migration.restoreIfNeeded(prefs)
+    check(false, "reject bar length above 20")
+} catch { check(DotOptions.load(from: prefs).barLength == 20, "retain length at upper limit") }
 try migration.prepare(DotOptions(contrast: 101))
 do {
     try migration.restoreIfNeeded(prefs)
@@ -286,9 +343,20 @@ check(PrivacyRepair.screen.arguments == ["reset", "ScreenCapture", "local.macdoc
 
 // Permission guidance must never ask for a grant the user already gave.
 check(PermissionProgress().next == .dock, "start with Dock")
-check(PermissionProgress(dock: true).next == .screen, "advance to screen capture")
+check(PermissionProgress(dock: .ready).next == .screen, "advance to screen capture")
 check(PermissionProgress(screen: true).next == .dock, "keep existing screen grant")
-check(PermissionProgress(dock: true, screen: true).next == nil, "skip onboarding when complete")
+check(PermissionProgress(dock: .ready, screen: true).next == nil, "skip onboarding when complete")
+check(PermissionProgress(mode: .manual).next == .dock, "manual mode still requires Dock access")
+check(PermissionProgress(dock: .ready, mode: .manual).next == nil, "no screen step for manual mode")
+check(DockAccess.State.result(.apiDisabled, hasChildren: false) == .denied, "target denial overrides preflight")
+check(DockAccess.State.result(.cannotComplete, hasChildren: false) == .waiting, "timeout is not denial")
+check(DockAccess.State.result(.success, hasChildren: false) == .waiting, "wait for Dock children")
+check(DockAccess.State.result(.success, hasChildren: true) == .ready, "actual Dock read succeeds")
+for mode in [ColorMode.manual, .automatic] {
+    for state in [DockAccess.State.denied, .checking, .waiting, .missing] {
+        check(PermissionProgress(dock: state, screen: true, mode: mode).next == .dock, "gate screen on verified access")
+    }
+}
 let guideSize = PermissionProgress.contentSize
 for displayX in [-1440, 0, 1440] {
     let visible = CGRect(x: displayX, y: 72, width: 1440, height: 800)

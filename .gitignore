@@ -5,3 +5,4 @@
 *.dmg
 /generated_images/
 Assets/
+/dist/
