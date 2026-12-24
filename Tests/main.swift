@@ -293,6 +293,15 @@ defer {
     prefs.removePersistentDomain(forName: suite)
     try? FileManager.default.removeItem(at: folder)
 }
+let languages = LanguageStore(preferences: prefs)
+check(languages.selection == .korean, "Korean by default")
+prefs.set("invalid", forKey: LanguageStore.key)
+check(LanguageStore(preferences: prefs).selection == .korean, "unknown language falls back to Korean")
+var changes = 0
+languages.onChange = { changes += 1 }
+languages.selection = .english
+languages.selection = .english
+check(changes == 1 && LanguageStore(preferences: prefs).selection == .english, "persist language and refresh once")
 let legacy = Data(#"{"contrast":76,"diameter":8.5,"offset":-2.5,"dimBackground":false}"#.utf8)
 let old = try JSONDecoder().decode(DotOptions.self, from: legacy)
 check(old == DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false), "1.4 backup defaults")
@@ -334,6 +343,7 @@ do {
 prefs.set("untouched", forKey: "unrelated")
 loginState = .enabled
 try migration.prepareRemoval(login: login, preferences: prefs)
+check(prefs.object(forKey: LanguageStore.key) == nil, "removal resets app language")
 check(loginState == .notRegistered && removals == 2, "uninstall cancels login")
 check(DotOptions.load(from: prefs) == DotOptions(), "reset defaults")
 check(prefs.string(forKey: "unrelated") == "untouched", "limit removal to owned preferences")

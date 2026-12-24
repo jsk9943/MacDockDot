@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct PermissionProgress: Equatable {
-    static let contentSize = CGSize(width: 380, height: 548)
+    static let contentSize = CGSize(width: 390, height: 590)
     var dock = DockAccess.State.missing
     var screen = false
     var mode = ColorMode.automatic
@@ -113,6 +113,7 @@ final class PermissionGuide: ObservableObject {
 }
 
 struct PermissionGuideView: View {
+    @ObservedObject private var language = LanguageStore.shared
     @ObservedObject var guide: PermissionGuide
     let selectMode: (ColorMode) -> Void
     let open: (PrivacyRepair) -> Void
@@ -134,26 +135,26 @@ struct PermissionGuideView: View {
         HStack(spacing: 6) {
             Image(systemName: done ? "checkmark.circle.fill" : step == .dock ? "1.circle.fill" : "2.circle.fill")
                 .font(.title3)
-            Text(label).font(.headline)
+            Text(label).font(.headline).fixedSize()
         }
         .foregroundStyle(done ? Color.green : guide.progress.next == step ? Color.accentColor : Color.secondary)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(label + (done ? " 허용됨" : " 미허용"))
+        .accessibilityLabel(done ? L("%@ 허용됨", label) : L("%@ 미허용", label))
     }
 
     private func pane(_ step: PrivacyRepair) -> String {
-        if step == .screen { return "화면 및 시스템 오디오 녹음" }
-        return scoped ? "시스템 및 앱 보호 기능 오버라이드" : "손쉬운 사용"
+        if step == .screen { return L("화면 및 시스템 오디오 녹음") }
+        return scoped ? L("시스템 및 앱 보호 기능 오버라이드") : L("손쉬운 사용")
     }
 
     private func instruction(_ step: PrivacyRepair) -> String {
         switch example {
         case .add:
-            return "아래에서 앱 경로를 복사한 뒤 목록 아래 +를 누르세요. 파일 선택 창에서 ⇧⌘G를 누르고 경로를 붙여 넣으세요."
+            return L("아래에서 앱 경로를 복사한 뒤 목록 아래 +를 누르세요. 파일 선택 창에서 ⇧⌘G를 누르고 경로를 붙여 넣으세요.")
         case .enable:
-            if step == .screen { return "MacDockDots의 화면 기록을 켜세요. 종료 후 다시 열라는 메시지가 나오면 다시 여세요." }
-            if scoped { return "MacDockDots를 켜세요. ‘앱 선택’으로 Dock을 허용해도 실제 접근이 거부될 수 있습니다. 앱이 직접 연결을 확인합니다." }
-            return "목록에서 MacDockDots 오른쪽 스위치를 켜세요. Mac에서 인증을 요청하면 승인하세요."
+            if step == .screen { return L("MacDockDots의 화면 기록을 켜세요. 종료 후 다시 열라는 메시지가 나오면 다시 여세요.") }
+            if scoped { return L("MacDockDots를 켜세요. ‘앱 선택’으로 Dock을 허용해도 실제 접근이 거부될 수 있습니다. 앱이 직접 연결을 확인합니다.") }
+            return L("목록에서 MacDockDots 오른쪽 스위치를 켜세요. Mac에서 인증을 요청하면 승인하세요.")
         }
     }
 
@@ -184,7 +185,7 @@ struct PermissionGuideView: View {
                 Image(systemName: "lock.shield")
                 Text(pane(step)).font(.callout.weight(.medium))
                 Spacer()
-                Text("예시").font(.caption).foregroundStyle(.secondary)
+                Text(L("예시")).font(.caption).foregroundStyle(.secondary)
             }
             Divider()
             HStack {
@@ -214,13 +215,13 @@ struct PermissionGuideView: View {
 
     private func instructions(_ step: PrivacyRepair) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(step == .dock ? "Dock 접근 허용" : "화면 기록 허용").font(.title2.bold())
-            Text(step == .dock ? "실행 중인 앱과 Dock 아이콘 위치를 확인합니다." :
-                    "점 주변의 밝기만 읽습니다. 화면은 저장하거나 전송하지 않습니다.")
+            Text(step == .dock ? L("Dock 접근 허용") : L("화면 기록 허용")).font(.title2.bold())
+            Text(step == .dock ? L("실행 중인 앱과 Dock 아이콘 위치를 확인합니다.") :
+                    L("점 주변의 밝기만 읽습니다. 화면은 저장하거나 전송하지 않습니다."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Picker("안내할 위치", selection: $guide.example) {
-                Text("스위치 켜기").tag(Example.enable)
-                Text("목록에 없을 때").tag(Example.add)
+            Picker(L("안내할 위치"), selection: $guide.example) {
+                Text(L("스위치 켜기")).tag(Example.enable)
+                Text(L("목록에 없을 때")).tag(Example.add)
             }
             .labelsHidden().pickerStyle(.segmented)
             illustration(step)
@@ -231,82 +232,87 @@ struct PermissionGuideView: View {
                     NSPasteboard.general.clearContents()
                     guide.copied = NSPasteboard.general.setString(path, forType: .string)
                 } label: {
-                    Label(guide.copied ? "경로 복사됨" : "MacDockDots 경로 복사",
+                    Label(guide.copied ? L("경로 복사됨") : L("MacDockDots 경로 복사"),
                           systemImage: guide.copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(.link)
             } else if guide.opened == step && !guide.failed {
                 HStack {
-                    Text("이미 켰는데 그대로인가요?").foregroundStyle(.secondary)
-                    Button("앱 다시 실행", action: restart).buttonStyle(.link)
+                    Text(L("이미 켰는데 그대로인가요?")).foregroundStyle(.secondary)
+                    Button(L("앱 다시 실행"), action: restart).buttonStyle(.link)
                 }.font(.callout)
             }
             Spacer(minLength: 0)
             if guide.failed {
-                Text("시스템 설정 → 개인정보 보호 및 보안 → \(pane(step))을 직접 여세요.")
+                Text(L("시스템 설정 → 개인정보 보호 및 보안 → %@을 직접 여세요.", pane(step)))
                     .foregroundStyle(.orange).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Button { open(step) } label: {
-                Label(guide.opened == step ? "시스템 설정 다시 열기" : step == .dock ? "Dock 접근 설정 열기" : "화면 기록 설정 열기",
+                Label(guide.opened == step ? L("시스템 설정 다시 열기") : step == .dock ? L("Dock 접근 설정 열기") : L("화면 기록 설정 열기"),
                       systemImage: "gearshape").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
             HStack {
-                Menu("도움말") {
-                    Button("Finder에서 앱 보기", action: reveal)
-                    Button("앱 다시 실행", action: restart)
-                    Button("권한 등록 복구…", action: repair)
+                Menu(L("도움말")) {
+                    Button(L("Finder에서 앱 보기"), action: reveal)
+                    Button(L("앱 다시 실행"), action: restart)
+                    Button(L("권한 등록 복구…"), action: repair)
                 }
                 .fixedSize()
                 Spacer()
-                Button("나중에", action: close)
+                Button(L("나중에"), action: close)
             }
         }
     }
 
     private var denied: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Dock이 접근을 거부했습니다", systemImage: "lock.trianglebadge.exclamationmark")
+            Label(L("Dock이 접근을 거부했습니다"), systemImage: "lock.trianglebadge.exclamationmark")
                 .font(.title2.bold())
-            Text("권한이 등록되어 있지만 Dock 아이콘 목록을 읽을 수 없습니다. 자동 대비와 수동 색상 모두 이 목록이 필요합니다.")
+            Text(L("권한이 등록되어 있지만 Dock 아이콘 목록을 읽을 수 없습니다. 자동 대비와 수동 색상 모두 이 목록이 필요합니다."))
             if scoped {
-                Text("‘앱 선택’으로 Dock만 허용한 경우").font(.headline)
-                Text("시스템 설정에서 MacDockDots의 접근 범위를 확인하세요. 선택 창이 보이지 않으면 이 앱만 목록에서 제거한 후 다시 추가할 수 있습니다.")
-                Text("‘시스템 및 앱 보호 기능 오버라이드 허용’은 Mac과 다른 앱도 제어할 수 있는 권한입니다. 앱을 신뢰하고 동의할 때만 선택하세요.")
+                Text(L("‘앱 선택’으로 Dock만 허용한 경우")).font(.headline)
+                Text(L("시스템 설정에서 MacDockDots의 접근 범위를 확인하세요. 선택 창이 보이지 않으면 이 앱만 목록에서 제거한 후 다시 추가할 수 있습니다."))
+                Text(L("‘시스템 및 앱 보호 기능 오버라이드 허용’은 Mac과 다른 앱도 제어할 수 있는 권한입니다. 앱을 신뢰하고 동의할 때만 선택하세요."))
                     .foregroundStyle(.secondary)
             } else {
-                Text("손쉬운 사용에서 현재 실행 중인 MacDockDots의 권한을 확인하고 앱을 다시 실행하세요.")
+                Text(L("손쉬운 사용에서 현재 실행 중인 MacDockDots의 권한을 확인하고 앱을 다시 실행하세요."))
             }
-            Button("Finder에서 앱 보기", action: reveal).buttonStyle(.link)
+            Button(L("Finder에서 앱 보기"), action: reveal).buttonStyle(.link)
             Spacer(minLength: 0)
             if guide.failed {
-                Text("시스템 설정 → 개인정보 보호 및 보안 → \(pane(.dock))").font(.callout)
+                Text(L("시스템 설정 → 개인정보 보호 및 보안 → %@", pane(.dock))).font(.callout)
             }
             Button { open(.dock) } label: {
-                Label("Dock 접근 설정 열기", systemImage: "gearshape").frame(maxWidth: .infinity)
+                Label(L("Dock 접근 설정 열기"), systemImage: "gearshape").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large)
             HStack {
-                Button("앱 다시 실행", action: restart)
+                Button(L("앱 다시 실행"), action: restart)
                 Spacer()
-                Button("닫기", action: close)
+                Button(L("닫기"), action: close)
             }
         }
     }
 
     var body: some View {
         VStack(spacing: 12) {
-            Picker("색상 모드", selection: Binding(get: { guide.progress.mode }, set: selectMode)) {
-                Text("자동 대비").tag(ColorMode.automatic)
-                Text("수동 색상 · 화면 기록 없이").tag(ColorMode.manual)
+            HStack {
+                Label(L("언어"), systemImage: "globe").foregroundStyle(.secondary)
+                Spacer()
+                LanguagePicker()
+            }
+            Picker(L("색상 모드"), selection: Binding(get: { guide.progress.mode }, set: selectMode)) {
+                Text(L("자동 대비")).tag(ColorMode.automatic)
+                Text(L("수동 색상 · 화면 기록 없이")).tag(ColorMode.manual)
             }
             .labelsHidden().pickerStyle(.segmented)
             HStack {
-                badge("Dock 접근", .dock, done: guide.progress.dock == .ready)
+                badge(L("Dock 접근"), .dock, done: guide.progress.dock == .ready)
                 Rectangle().fill(.secondary.opacity(0.3)).frame(height: 1).padding(.horizontal, 6)
                 if guide.progress.mode.needsScreen {
-                    badge("화면 기록", .screen, done: guide.progress.screen)
+                    badge(L("화면 기록"), .screen, done: guide.progress.screen)
                 } else {
-                    Text("화면 기록 불필요").foregroundStyle(.secondary)
+                    Text(L("화면 기록 불필요")).fixedSize().foregroundStyle(.secondary)
                 }
             }
             Divider()
@@ -315,25 +321,25 @@ struct PermissionGuideView: View {
             } else if guide.progress.dock == .waiting || guide.progress.dock == .checking {
                 Spacer()
                 ProgressView().controlSize(.small)
-                Text(guide.progress.dock.message)
-                Text("Dock이 응답하면 자동으로 다시 확인합니다.").foregroundStyle(.secondary)
+                Text(L(guide.progress.dock.message))
+                Text(L("Dock이 응답하면 자동으로 다시 확인합니다.")).foregroundStyle(.secondary)
                 Spacer()
-                Button("닫기", action: close)
+                Button(L("닫기"), action: close)
             } else if let step = guide.progress.next {
                 instructions(step)
             } else {
                 Spacer()
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
-                Text(guide.progress.mode.needsScreen ? "두 권한을 모두 허용했습니다" : "Dock 접근을 허용했습니다")
+                Text(guide.progress.mode.needsScreen ? L("두 권한을 모두 허용했습니다") : L("Dock 접근을 허용했습니다"))
                     .font(.title2.bold())
                 if guide.progress.mode == .manual {
-                    Text("점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 ‘열려 있는 응용 프로그램에 대한 표시기 보기’를 끄세요.")
+                    Text(L("점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 ‘열려 있는 응용 프로그램에 대한 표시기 보기’를 끄세요."))
                         .multilineTextAlignment(.center)
                 }
-                Text("메뉴 막대의 \(Image(nsImage: AppArtwork.menuIcon())) 아이콘에서 인디케이터 색상과 스타일을 바꿀 수 있습니다.")
+                Label { Text(L("메뉴 막대 아이콘에서 인디케이터 색상과 스타일을 바꿀 수 있습니다.")) } icon: { Image(nsImage: AppArtwork.menuIcon()) }
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Spacer()
-                Button("완료", action: close).controlSize(.large).buttonStyle(.borderedProminent)
+                Button(L("완료"), action: close).controlSize(.large).buttonStyle(.borderedProminent)
             }
         }
         .padding(20)

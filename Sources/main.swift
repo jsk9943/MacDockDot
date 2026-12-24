@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try ReinstallSettings.current.restoreIfNeeded()
         } catch {
-            controls.showMessage("재설치 설정을 복원할 수 없습니다", "기존 설정으로 시작합니다. " + error.localizedDescription)
+            controls.showMessage(L("재설치 설정을 복원할 수 없습니다"), L("기존 설정으로 시작합니다. ") + error.localizedDescription)
         }
         controls.changed = { [weak self] in self?.reset(); self?.tick() }
         controls.model.changed = { [weak self] old in
@@ -373,7 +373,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         if controls.model.options.mode == .manual {
                             detectedInset = 8
                             appearance = Appearance(ink: .white, patches: Array(repeating: nil, count: identities.count))
-                            controls.report("수동 색상 적용 중 · 앱 \(identities.count)개")
+                            controls.report("수동 색상 적용 중 · %@", count: identities.count)
                         } else {
                             appearance = appearance?.remapped(indices)
                         }
@@ -455,7 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if controls.model.native != depth { controls.model.native = depth }
                 appearance = colors
                 draw(restyle: true)
-                controls.report("자동 대비 적용 중 · 앱 \(apps.count)개")
+                controls.report("자동 대비 적용 중 · %@", count: apps.count)
             } catch {
                 guard revision == generation else { return }
                 controls.report("밝기 측정 실패 · 권한 확인 필요")

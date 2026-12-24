@@ -9,8 +9,9 @@ if grep -qs kAXTrustedCheckOptionTargetBundleIdentifier "$axHeader"; then
     flags+=(-D HAS_AX_TARGET)
 fi
 if [[ "${1:-}" == "--test" ]]; then
-    swiftc "${flags[@]}" Sources/Indicator.swift Sources/Options.swift Sources/Tracking.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
+    swiftc "${flags[@]}" Sources/Localization.swift Sources/Indicator.swift Sources/Options.swift Sources/Tracking.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
     .build/tests
+    python3 Tests/localization.py
     exit
 fi
 sparkle=$(./scripts/sparkle.zsh)
@@ -22,7 +23,7 @@ inputs() {
     printf '%s\n' "$identity" "${flags[@]}"
     xcrun --show-sdk-version
     swiftc --version
-    shasum -a 256 Info.plist build.command scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns LICENSE
+    shasum -a 256 Info.plist build.command scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns Resources/*.lproj/*.strings LICENSE PRIVACY*.md
 }
 fingerprint="$(inputs | shasum -a 256)"
 # Avoid replacing an unchanged, already verified application when packaging.
@@ -38,7 +39,8 @@ stage=$(mktemp -d "$PWD/.build/build.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 target="$stage/MacDockDots.app"
 mkdir -p "$target/Contents/MacOS" "$target/Contents/Resources"
-cp Resources/AppIcon.icns LICENSE "$target/Contents/Resources/"
+plutil -lint Resources/*.lproj/*.strings
+cp -R Resources/*.lproj Resources/AppIcon.icns LICENSE PRIVACY*.md "$target/Contents/Resources/"
 cp "$sparkle/LICENSE" "$target/Contents/Resources/Sparkle-LICENSE"
 framework="$target/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$target/Contents/Frameworks"

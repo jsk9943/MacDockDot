@@ -46,7 +46,7 @@ d = d.replace('let frame = row.panelFrame', 'Replay.draws += 1\n        let fram
 if 'let offset = projection?' in d:
     d = d.replace('let along = horizontal ?', 'if offset != 0 { Replay.offsets += 1 }\n            let along = horizontal ?')
 (out / 'Overlay.swift').write_text(adapt(d))
-files = [p for p in src.glob('*.swift') if p.name in ('Indicator.swift','Options.swift','DockAccess.swift')]
+files = [p for p in src.glob('*.swift') if p.name in ('Indicator.swift','Options.swift','DockAccess.swift','Localization.swift')]
 if (src / 'Tracking.swift').exists(): files.append(out / 'Tracking.swift')
 subprocess.run(['swiftc','-O','-swift-version','5','-module-cache-path','.build/cache','-parse-as-library',
                 '-target','arm64-apple-macosx15.2', *flags, *files,out/'Delegate.swift',out/'Overlay.swift',

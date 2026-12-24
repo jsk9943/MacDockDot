@@ -23,6 +23,7 @@ struct IndicatorSample: View {
 
 // A self-contained sample desktop. Never read the user's wallpaper or launch an app.
 struct SettingsDock: View {
+    @ObservedObject private var language = LanguageStore.shared
     let options: DotOptions
     let native: Double
     @Environment(\.colorScheme) private var scheme
@@ -60,8 +61,8 @@ struct SettingsDock: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in hovered = inside ? i : (hovered == i ? nil : hovered) }
-        .help("활성 앱 미리보기 · \(app.name)")
-        .accessibilityLabel("\(app.name) 미리보기")
+        .help(L("활성 앱 미리보기 · %@", L(app.name)))
+        .accessibilityLabel(L("%@ 미리보기", L(app.name)))
         .accessibilityAddTraits(i == active ? .isSelected : [])
     }
 
@@ -69,7 +70,7 @@ struct SettingsDock: View {
         HStack(spacing: 2) {
             ForEach([ColorScheme.light, .dark], id: \.self) { mode in
                 let selected = (mode == .dark) == dark
-                let name = mode == .light ? "밝은 배경" : "어두운 배경"
+                let name = mode == .light ? L("밝은 배경") : L("어두운 배경")
                 Button { previewScheme = mode } label: {
                     Image(systemName: mode == .light ? "sun.max.fill" : "moon.fill")
                         .font(.system(size: 12, weight: .medium))

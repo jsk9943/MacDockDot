@@ -4,7 +4,10 @@ import AppKit
 // its owner even when another application was frontmost before the click.
 @MainActor
 final class IndicatorColorPanel: NSObject {
-    enum Target: String { case active = "활성 앱", background = "백그라운드 앱" }
+    enum Target {
+        case active, background
+        var title: String { self == .active ? L("활성 앱") : L("백그라운드 앱") }
+    }
 
     private weak var owner: NSWindow?
     private weak var model: SettingsModel?
@@ -24,7 +27,7 @@ final class IndicatorColorPanel: NSObject {
         panel.showsAlpha = false
         panel.isContinuous = true
         panel.color = (target == .active ? model.options.activeColor : model.options.backgroundColor).color
-        panel.title = target.rawValue + " 색상"
+        panel.title = L("%@ 색상", target.title)
         self.model = model
         editing = target
         if panel.parent !== owner {

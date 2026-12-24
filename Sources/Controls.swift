@@ -6,10 +6,11 @@ import ApplicationServices
 @MainActor
 final class Controls: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let status = NSMenuItem(title: "준비 중…", action: nil, keyEquivalent: "")
-    private let pause = NSMenuItem(title: "일시 정지", action: #selector(toggle), keyEquivalent: "")
+    private let status = NSMenuItem(title: L("준비 중…"), action: nil, keyEquivalent: "")
+    private let pause = NSMenuItem(title: L("일시 정지"), action: #selector(toggle), keyEquivalent: "")
     let model = SettingsModel()
     private var preferencesPanel: NSPanel?
+    private var aboutPanel: NSPanel?
     private var maintenancePanel: NSPanel?
     private let guide = PermissionGuide()
     private var panel: NSPanel?
@@ -24,38 +25,75 @@ final class Controls: NSObject {
         model.permissions = { [weak self] in self?.showSetup() }
         model.manage = { [weak self] in self?.showMaintenance() }
         model.setLogin = { [weak self] enabled in self?.changeLogin(enabled) }
-        item.button?.image = AppArtwork.menuIcon()
-        item.button?.toolTip = "MacDockDots"
+        model.about = { [weak self] in self?.showAbout() }
+        LanguageStore.shared.onChange = { [weak self] in self?.refreshLanguage() }
+        buildMenu()
+        model.updates.start()
+    }
+
+    private func refreshLanguage() {
+        model.colors.close()
+        preferencesPanel?.title = L("MacDockDots 설정")
+        maintenancePanel?.title = L("MacDockDots 관리")
+        aboutPanel?.title = L("MacDockDots 정보")
+        panel?.title = L("MacDockDots 권한 안내")
+        buildMenu()
+    }
+
+    private func buildMenu() {
+        item.menu?.removeAllItems()
+        status.title = model.status.title
+        pause.title = paused ? L("다시 시작") : L("일시 정지")
         let menu = NSMenu()
         menu.addItem(status)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "인디케이터 설정…", action: #selector(showPreferences), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: L("인디케이터 설정…"), action: #selector(showPreferences), keyEquivalent: ",").target = self
         pause.target = self
         menu.addItem(pause)
-        menu.addItem(withTitle: "위치 다시 감지", action: #selector(reloadDots), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "권한 확인…", action: #selector(showSetup), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("위치 다시 감지"), action: #selector(reloadDots), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("권한 확인…"), action: #selector(showSetup), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        let update = menu.addItem(withTitle: "업데이트 확인…", action: #selector(Updates.check), keyEquivalent: "")
+        menu.addItem(withTitle: L("MacDockDots 정보"), action: #selector(showAbout), keyEquivalent: "").target = self
+        let update = menu.addItem(withTitle: L("업데이트 확인…"), action: #selector(Updates.check), keyEquivalent: "")
         update.target = model.updates
         model.updates.reminder = { [weak self, weak update] version in
-            update?.title = version.map { "새 버전 \($0) 보기…" } ?? "업데이트 확인…"
+            update?.title = version.map { L("새 버전 %@ 보기…", $0) } ?? L("업데이트 확인…")
             self?.item.button?.image = version == nil ? AppArtwork.menuIcon()
-                : NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: "MacDockDots 업데이트")
-            self?.item.button?.toolTip = version.map { "MacDockDots \($0) 업데이트" } ?? "MacDockDots"
+                : NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: L("MacDockDots 업데이트"))
+            self?.item.button?.toolTip = version.map { L("MacDockDots %@ 업데이트", $0) } ?? "MacDockDots"
         }
-        model.updates.start()
-        menu.addItem(withTitle: "재설치 및 제거…", action: #selector(showMaintenance), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "MacDockDots 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        model.updates.reminder(model.updates.available)
+        menu.addItem(withTitle: L("재설치 및 제거…"), action: #selector(showMaintenance), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("MacDockDots 종료"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
     }
 
-    func report(_ text: String) {
-        if status.title != text { status.title = text; model.status = text }
+    func report(_ key: String, count: Int? = nil) {
+        let next = IndicatorStatus(key: key, count: count)
+        guard next != model.status else { return }
+        model.status = next
+        status.title = next.title
+    }
+
+    @objc private func showAbout() {
+        if aboutPanel == nil {
+            let host = NSHostingView(rootView: AboutView(updates: model.updates))
+            let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = L("MacDockDots 정보")
+            window.contentView = host
+            window.isReleasedWhenClosed = false
+            window.hidesOnDeactivate = false
+            window.center()
+            aboutPanel = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        aboutPanel?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func toggle() {
         paused.toggle()
-        pause.title = paused ? "다시 시작" : "일시 정지"
+        pause.title = paused ? L("다시 시작") : L("일시 정지")
         changed()
     }
 
@@ -66,7 +104,7 @@ final class Controls: NSObject {
             let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                                  styleMask: [.titled, .closable, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
-            window.title = "MacDockDots 설정"
+            window.title = L("MacDockDots 설정")
             window.contentView = host
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
@@ -82,7 +120,7 @@ final class Controls: NSObject {
         let notice = NSAlert()
         notice.messageText = heading
         notice.informativeText = text
-        notice.addButton(withTitle: "확인")
+        notice.addButton(withTitle: L("확인"))
         NSApp.activate(ignoringOtherApps: true)
         notice.runModal()
     }
@@ -92,7 +130,7 @@ final class Controls: NSObject {
         alert.alertStyle = .warning
         alert.messageText = heading
         alert.informativeText = text
-        alert.addButton(withTitle: "취소").keyEquivalent = "\r"
+        alert.addButton(withTitle: L("취소")).keyEquivalent = "\r"
         alert.addButton(withTitle: action).hasDestructiveAction = true
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertSecondButtonReturn
@@ -100,22 +138,18 @@ final class Controls: NSObject {
 
     private func loginError(_ error: Error, enabling: Bool = false) {
         let notice = NSAlert()
-        notice.messageText = "로그인 항목을 변경할 수 없습니다"
+        notice.messageText = L("로그인 항목을 변경할 수 없습니다")
         let temporary = error as? LoginItem.Failure == .temporaryLocation
         let reason: String
         if enabling && LoginItem.registrationConflict(error) {
-            reason = """
-            macOS가 등록을 거부했습니다. ‘로그인 시 열기’에 previous.bundle-backup 또는 예전 MacDockDots가 있으면 우클릭 → ‘Finder에서 보기’로 위치를 확인하세요.
-
-            MacDockDots의 이전 사본인 경우에만 목록에서 −로 뺀 뒤 응용 프로그램 폴더의 앱에서 자동 실행을 다시 켜세요.
-            """
+            reason = L("macOS가 등록을 거부했습니다. ‘로그인 시 열기’에 previous.bundle-backup 또는 예전 MacDockDots가 있으면 우클릭 → ‘Finder에서 보기’로 위치를 확인하세요.\n\nMacDockDots의 이전 사본인 경우에만 목록에서 −로 뺀 뒤 응용 프로그램 폴더의 앱에서 자동 실행을 다시 켜세요.")
         } else {
             reason = error.localizedDescription
         }
-        notice.informativeText = reason + "\n\n실행 위치  " + Bundle.main.bundlePath
-        notice.addButton(withTitle: "닫기")
-        if !temporary { notice.addButton(withTitle: "로그인 항목 열기") }
-        notice.addButton(withTitle: "Finder에서 앱 보기")
+        notice.informativeText = reason + L("\n\n실행 위치  ") + Bundle.main.bundlePath
+        notice.addButton(withTitle: L("닫기"))
+        if !temporary { notice.addButton(withTitle: L("로그인 항목 열기")) }
+        notice.addButton(withTitle: L("Finder에서 앱 보기"))
         switch notice.runModal() {
         case .alertSecondButtonReturn where !temporary: SMAppService.openSystemSettingsLoginItems()
         case .alertSecondButtonReturn, .alertThirdButtonReturn: revealApp()
@@ -140,7 +174,7 @@ final class Controls: NSObject {
             ))
             let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "MacDockDots 관리"
+            window.title = L("MacDockDots 관리")
             window.contentView = host
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
@@ -156,13 +190,13 @@ final class Controls: NSObject {
             try ReinstallSettings.current.prepare(model.options)
             revealApp()
             NSApp.terminate(nil)
-        } catch { showMessage("백업에 실패해 종료하지 않았습니다", error.localizedDescription) }
+        } catch { showMessage(L("백업에 실패해 종료하지 않았습니다"), error.localizedDescription) }
     }
 
     private func prepareRemoval() {
-        guard confirm("설정을 지우고 종료할까요?",
-                      "MacDockDots의 로그인 항목, 표시 설정, 재설치 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 파일은 Finder에서 직접 휴지통으로 옮겨 주세요.",
-                      action: "초기화 후 종료") else { return }
+        guard confirm(L("설정을 지우고 종료할까요?"),
+                      L("MacDockDots의 로그인 항목, 표시 설정, 재설치 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 파일은 Finder에서 직접 휴지통으로 옮겨 주세요."),
+                      action: L("초기화 후 종료")) else { return }
         do {
             try ReinstallSettings.current.prepareRemoval(login: .main)
             revealApp()
@@ -170,7 +204,7 @@ final class Controls: NSObject {
         } catch {
             model.refreshLogin()
             if LoginItem.main.status() != .notRegistered { loginError(error) }
-            else { showMessage("초기화를 완료하지 못했습니다", error.localizedDescription) }
+            else { showMessage(L("초기화를 완료하지 못했습니다"), error.localizedDescription) }
         }
     }
 
@@ -211,27 +245,27 @@ final class Controls: NSObject {
         }
         let choices = PrivacyRepair.allCases.filter(needsRepair)
         guard !choices.isEmpty else {
-            showMessage("필요한 권한이 모두 허용되어 있습니다", "초기화할 권한이 없습니다.")
+            showMessage(L("필요한 권한이 모두 허용되어 있습니다"), L("초기화할 권한이 없습니다."))
             return
         }
         let menu = NSAlert()
-        menu.messageText = "어떤 권한이 인식되지 않나요?"
-        menu.informativeText = "이미 등록한 권한이 작동하지 않을 때만 사용하세요. 처음 설치했다면 권한 확인 창에서 바로 허용할 수 있습니다."
-        menu.addButton(withTitle: "취소")
+        menu.messageText = L("어떤 권한이 인식되지 않나요?")
+        menu.informativeText = L("이미 등록한 권한이 작동하지 않을 때만 사용하세요. 처음 설치했다면 권한 확인 창에서 바로 허용할 수 있습니다.")
+        menu.addButton(withTitle: L("취소"))
         for choice in choices { menu.addButton(withTitle: choice.title) }
         let index = menu.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue - 1
         guard choices.indices.contains(index) else { return }
         let service = choices[index]
-        guard confirm("\(service.title) 등록을 초기화할까요?",
-                      "MacDockDots의 \(service.title) 권한 기록만 지웁니다. 다른 권한과 표시 설정은 유지됩니다. macOS에서 직접 다시 허용하세요. 앱이 종료되면 다시 열어 주세요.",
-                      action: "선택한 권한 초기화"), needsRepair(service) else { return }
+        guard confirm(L("%@ 등록을 초기화할까요?", service.title),
+                      L("MacDockDots의 %@ 권한 기록만 지웁니다. 다른 권한과 표시 설정은 유지됩니다. macOS에서 직접 다시 허용하세요. 앱이 종료되면 다시 열어 주세요.", service.title),
+                      action: L("선택한 권한 초기화")), needsRepair(service) else { return }
         Task {
             do {
                 try await Task.detached { try service.reset() }.value
                 showSetup()
                 if guide.progress.next == service { openSettings(service) }
             } catch {
-                showMessage("권한 등록을 초기화하지 못했습니다", "시스템 설정에서 MacDockDots 항목만 제거한 뒤 다시 추가하세요. 'Finder에서 앱 보기'로 실행 중인 파일을 찾을 수 있습니다.")
+                showMessage(L("권한 등록을 초기화하지 못했습니다"), L("시스템 설정에서 MacDockDots 항목만 제거한 뒤 다시 추가하세요. 'Finder에서 앱 보기'로 실행 중인 파일을 찾을 수 있습니다."))
                 showSetup()
             }
         }
@@ -252,7 +286,7 @@ final class Controls: NSObject {
             ))
             let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "MacDockDots 권한 안내"
+            window.title = L("MacDockDots 권한 안내")
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
             window.contentView = host
