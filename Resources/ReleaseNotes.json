@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.6.0",
+    "ko": {
+      "title": "활성 앱 전환 애니메이션",
+      "changes": [
+        "기본 스타일에서 앱을 전환하면 이전 앱의 막대가 점으로 줄어들고 새 앱의 점은 막대로 늘어납니다. 설정 미리보기에서도 아이콘을 눌러 확인할 수 있습니다.",
+        "디자인 → 활성 앱 전환 애니메이션에서 끌 수 있습니다. 기본값은 켜짐이며 macOS의 동작 줄이기를 켜면 즉시 전환됩니다."
+      ]
+    },
+    "en": {
+      "title": "Animated app switching",
+      "changes": [
+        "In the Standard style, the previous app’s bar shrinks to a dot as the new app’s dot expands into a bar. Click icons in the settings preview to try it.",
+        "Turn the effect off under Design → Animate App Switching. It’s on by default and switches instantly when Reduce Motion is enabled in macOS."
+      ]
+    }
+  },
+  {
     "version": "1.5.3",
     "ko": {
       "title": "업데이트 후 권한 안내 개선",

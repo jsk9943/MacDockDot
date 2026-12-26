@@ -57,6 +57,7 @@ struct RGB: Codable, Equatable {
 
 struct DotOptions: Equatable, Codable {
     static let barLengths = 6.0...20.0
+    static let transitionDuration = 0.16
 
     var contrast = 100
     var diameter: Double = 6
@@ -71,6 +72,11 @@ struct DotOptions: Equatable, Codable {
     // Zero follows the original size-dependent bar length.
     var barLength: Double = 0
     var perIconContrast = false
+    var animateFocus = true
+
+    func animatesFocus(reduceMotion: Bool) -> Bool {
+        style == .standard && animateFocus && !reduceMotion
+    }
 
     static func load(from preferences: UserDefaults = .standard) -> Self {
         var value = Self()
@@ -97,6 +103,7 @@ struct DotOptions: Equatable, Codable {
         }
         value.showBorder = preferences.object(forKey: "showBorder") as? Bool ?? true
         value.perIconContrast = preferences.bool(forKey: "perIconContrast")
+        value.animateFocus = preferences.object(forKey: "animateFocus") as? Bool ?? true
         let length = preferences.double(forKey: "barLength")
         if barLengths.contains(length) { value.barLength = length }
         return value
@@ -107,7 +114,7 @@ struct DotOptions: Equatable, Codable {
          "dimBackground": dimBackground, "colorMode": mode.rawValue, "indicatorStyle": style.rawValue,
          "activeColor": activeColor.hex, "backgroundColor": backgroundColor.hex,
          "activeSource": activeSource.rawValue, "showBorder": showBorder, "barLength": barLength,
-         "perIconContrast": perIconContrast]
+         "perIconContrast": perIconContrast, "animateFocus": animateFocus]
     }
 
     func save(to preferences: UserDefaults = .standard, missingOnly: Bool = false, since previous: Self? = nil) {
@@ -163,6 +170,7 @@ extension DotOptions {
         activeSource = try values.decodeIfPresent(ActiveColorSource.self, forKey: .activeSource) ?? activeSource
         showBorder = try values.decodeIfPresent(Bool.self, forKey: .showBorder) ?? showBorder
         perIconContrast = try values.decodeIfPresent(Bool.self, forKey: .perIconContrast) ?? perIconContrast
+        animateFocus = try values.decodeIfPresent(Bool.self, forKey: .animateFocus) ?? animateFocus
         barLength = try values.decodeIfPresent(Double.self, forKey: .barLength) ?? barLength
     }
 }
@@ -308,8 +316,9 @@ struct Mark {
 
     // Use the same even-odd fill for the preview and the overlay. Keep a
     // transparent center in outlined shapes, including on patterned Docks.
-    var path: CGPath {
-        let rect = CGRect(origin: .zero, size: size)
+    var path: CGPath { path(in: CGRect(origin: .zero, size: size)) }
+
+    func path(in rect: CGRect) -> CGPath {
         let path = CGMutablePath()
         func diamond(_ r: CGRect) {
             path.move(to: CGPoint(x: r.midX, y: r.minY))
@@ -318,7 +327,7 @@ struct Mark {
             path.addLine(to: CGPoint(x: r.minX, y: r.midY))
             path.closeSubpath()
         }
-        let d = min(size.width, size.height)
+        let d = min(rect.width, rect.height)
         switch style {
         case .ring:
             path.addEllipse(in: rect)

@@ -1,12 +1,20 @@
 import SwiftUI
 
-// Render the same path, colors and stroke widths as the Dock overlay.
+// Use the overlay path at each intermediate width while SwiftUI animates the frame.
+private struct SampleShape: Shape {
+    let mark: Mark
+
+    func path(in rect: CGRect) -> Path {
+        Path(mark.path(in: rect))
+    }
+}
+
 struct IndicatorSample: View {
     let mark: Mark
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let path = Path(mark.path)
+        let path = SampleShape(mark: mark)
         let color = Color(nsColor: mark.color)
         path.fill(color, style: FillStyle(eoFill: true))
             .overlay {
@@ -27,6 +35,7 @@ struct SettingsDock: View {
     let options: DotOptions
     let native: Double
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var previewScheme: ColorScheme?
     @ViewState private var active = 1
     @ViewState private var hovered: Int?
@@ -54,8 +63,11 @@ struct SettingsDock: View {
                 Image(nsImage: app.image).resizable().frame(width: 56, height: 56)
                     .offset(y: hovered == i ? -3 : 0)
                 IndicatorSample(mark: mark)
+                    .animation(options.animatesFocus(reduceMotion: reduceMotion)
+                               ? .timingCurve(0.22, 0.65, 0.32, 1, duration: DotOptions.transitionDuration)
+                               : nil, value: mark.active)
                     .offset(y: 11 - options.inset(from: native))
-                    .frame(height: 22)
+                    .frame(width: 56, height: 22)
             }
             .contentShape(Rectangle())
         }

@@ -9,7 +9,7 @@ if grep -qs kAXTrustedCheckOptionTargetBundleIdentifier "$axHeader"; then
     flags+=(-D HAS_AX_TARGET)
 fi
 if [[ "${1:-}" == "--test" ]]; then
-    swiftc "${flags[@]}" Sources/Localization.swift Sources/Indicator.swift Sources/Options.swift Sources/Tracking.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
+    swiftc "${flags[@]}" Sources/Localization.swift Sources/Indicator.swift Sources/Options.swift Sources/Tracking.swift Sources/Dock.swift Sources/DockAccess.swift Sources/PermissionGuide.swift Sources/AppArtwork.swift Sources/AppMaintenance.swift Tests/main.swift -o .build/tests
     .build/tests
     python3 Tests/localization.py
     exit

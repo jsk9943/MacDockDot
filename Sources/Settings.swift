@@ -194,6 +194,12 @@ struct SettingsView: View {
             HStack {
                 Text(L("인디케이터 스타일")).font(.headline)
                 Spacer()
+                Toggle(L("활성 앱 전환 애니메이션"), isOn: $model.options.animateFocus)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .disabled(model.options.style != .standard || reduceMotion)
+                    .help(reduceMotion ? L("macOS의 동작 줄이기가 켜져 있어 애니메이션을 표시하지 않습니다.")
+                                       : L("기본 스타일에서 앱을 전환하면 점과 막대가 부드럽게 바뀝니다."))
+                    .padding(.trailing, 8)
                 Toggle(L("테두리"), isOn: $model.options.showBorder).toggleStyle(.switch).controlSize(.small)
             }
             .frame(height: 24)
