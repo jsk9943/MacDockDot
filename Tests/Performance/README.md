@@ -100,8 +100,10 @@ python3 Tests/Performance/compile.py Sources .build/modes
 .build/modes/replay manual 1
 .build/modes/replay switch 1
 .build/modes/replay denied 1
+.build/modes/replay upgrade 1
 ```
 
 - `manual`은 화면 기록 권한이 없는 상태에서 수동 색상으로 표시하고, 자동 대비로 바꿔도 권한 없이는 캡처하지 않는지 검사합니다.
 - `switch`는 자동 대비 측정 도중 수동 색상으로 전환합니다. 이전 측정 결과가 수동 모드에 적용되지 않고, 다시 자동 대비로 전환하면 측정이 재개되는지 확인합니다.
+- `upgrade`는 이전 설치 기록이 있는 환경에서 권한 누락, 복구, 절전 후 복귀, 색상 모드 전환 중 안내창이 자동으로 열리지 않고 경고가 필요한 때에만 표시되는지 검사합니다.
 - `denied`는 Dock 접근 거부 시 안내창이 한 번만 열리고 위치 조회와 캡처가 중단되는지, 허용 후 표시가 자동으로 재개되는지 검사합니다.

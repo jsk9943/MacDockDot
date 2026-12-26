@@ -15,6 +15,7 @@ final class Controls: NSObject {
     private let guide = PermissionGuide()
     private var panel: NSPanel?
     private var dockState = DockAccess.State.checking
+    private var permissionWarning: PermissionMonitor.Issue?
     private var probe: Task<Void, Never>?
     var needsRefresh: Bool { preferencesPanel?.isVisible == true || panel?.isVisible == true }
     private(set) var paused = false
@@ -59,14 +60,35 @@ final class Controls: NSObject {
         update.target = model.updates
         model.updates.reminder = { [weak self, weak update] version in
             update?.title = version.map { L("새 버전 %@ 보기…", $0) } ?? L("업데이트 확인…")
-            self?.item.button?.image = version == nil ? AppArtwork.menuIcon()
-                : NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: L("MacDockDots 업데이트"))
-            self?.item.button?.toolTip = version.map { L("MacDockDots %@ 업데이트", $0) } ?? "MacDockDots"
+            self?.refreshMenuIcon(update: version)
         }
         model.updates.reminder(model.updates.available)
         menu.addItem(withTitle: L("재설치 및 제거…"), action: #selector(showMaintenance), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("MacDockDots 종료"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
+    }
+
+    func setPermissionWarning(_ issue: PermissionMonitor.Issue?) {
+        guard issue != permissionWarning else { return }
+        permissionWarning = issue
+        refreshMenuIcon(update: model.updates.available)
+    }
+
+    // Permission warnings take priority without discarding an available update.
+    private func refreshMenuIcon(update: String?) {
+        guard let button = item.button else { return }
+        if let permissionWarning {
+            let reason = permissionWarning == .dock ? L("Dock 접근 권한 필요") : L("화면 기록 권한 필요")
+            let description = "MacDockDots · " + reason
+            button.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: description)
+            button.toolTip = description
+        } else if let update {
+            button.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: L("MacDockDots 업데이트"))
+            button.toolTip = L("MacDockDots %@ 업데이트", update)
+        } else {
+            button.image = AppArtwork.menuIcon()
+            button.toolTip = "MacDockDots"
+        }
     }
 
     func report(_ key: String, count: Int? = nil) {

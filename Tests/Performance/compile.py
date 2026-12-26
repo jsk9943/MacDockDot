@@ -17,6 +17,9 @@ s = (src / 'main.swift').read_text().split('@main')[0]
 manual = 'enum ColorMode' in (src / 'Options.swift').read_text()
 flags = ['-D', 'HAS_MANUAL_MODE'] if manual else []
 if 'controls.checkDock(' in s: flags.extend(['-D', 'HAS_DOCK_PROBE'])
+if 'PermissionMonitor()' in s:
+    flags.extend(['-D', 'HAS_PERMISSION_MONITOR'])
+    s = s.replace('PermissionMonitor()', 'PermissionMonitor(preferences: Replay.preferences)')
 if (src / 'DockEnvironment.swift').exists():
     flags.extend(['-D', 'HAS_PER_ICON_CONTRAST'])
     s = splice(s, '        do {\n            try ReinstallSettings', '        tracker.onRead', '')

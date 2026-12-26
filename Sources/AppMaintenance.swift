@@ -97,8 +97,9 @@ struct ReinstallSettings {
             try FileManager.default.removeItem(at: url)
         }
         DotOptions.clear(preferences)
-        for key in [LanguageStore.key, "settingsVersion", "SUEnableAutomaticChecks", "SUAutomaticallyUpdate",
-                    "SULastCheckTime", "SUSkippedVersion", "SUHasLaunchedBefore"] {
+        for key in [LanguageStore.key, PermissionMonitor.setupKey, "settingsVersion",
+                    "SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SULastCheckTime",
+                    "SUSkippedVersion", "SUHasLaunchedBefore"] {
             preferences.removeObject(forKey: key)
         }
     }

@@ -24,6 +24,9 @@ final class ReplayControls {
     var needsRefresh = false
     func showPreferences() {}
     func showSetup() { Replay.setupCount += 1 }
+    #if HAS_PERMISSION_MONITOR
+    func setPermissionWarning(_ issue: PermissionMonitor.Issue?) { Replay.warning = issue }
+    #endif
     #if HAS_DOCK_PROBE
     func checkDock(recheck: Bool = false) -> DockAccess.State { Replay.dockState }
     func refresh(dock: DockAccess.State, screen: Bool) {}
@@ -37,6 +40,12 @@ enum Replay {
     static let workspace = NotificationCenter()
     static let allowed = true
     static var setupCount = 0
+    #if HAS_PERMISSION_MONITOR
+    static let suite = "local.macdockdots.test." + UUID().uuidString
+    static let preferences = UserDefaults(suiteName: suite)!
+    static var warning: PermissionMonitor.Issue?
+    static var screenGranted = true
+    #endif
     #if HAS_DOCK_PROBE
     static var dockState: DockAccess.State = scenario == "denied" ? .denied : .ready
     #endif
@@ -44,7 +53,11 @@ enum Replay {
         #if HAS_MANUAL_MODE
         precondition(model?.options.mode == .automatic, "screen access checked in manual mode")
         #endif
+        #if HAS_PERMISSION_MONITOR
+        return !manual && screenGranted
+        #else
         return !manual
+        #endif
     }
     #if HAS_MANUAL_MODE
     static weak var model: ReplayControls.Model?
@@ -192,6 +205,13 @@ final class ReplayLink {
 @main enum ReplayMain {
     @MainActor static func main() {
         _ = NSApplication.shared
+        #if HAS_PERMISSION_MONITOR
+        defer { Replay.preferences.removePersistentDomain(forName: Replay.suite) }
+        if Replay.scenario == "upgrade" {
+            Replay.preferences.set(true, forKey: "SUHasLaunchedBefore")
+            Replay.dockState = .missing
+        }
+        #endif
         let app = AppDelegate()
         Replay.start = .infinity
         app.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
@@ -212,6 +232,29 @@ final class ReplayLink {
             Replay.model?.options.perIconContrast.toggle()
             precondition(Replay.captures == count, "scope switch captured again")
             print("Passed \(Replay.scenario) checks")
+            return
+        }
+        #endif
+        #if HAS_PERMISSION_MONITOR
+        if Replay.scenario == "upgrade" {
+            precondition(Replay.setupCount == 0 && Replay.warning == .dock && Replay.reads == 0)
+            Replay.dockState = .ready
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+            precondition(Replay.warning == nil && Replay.draws > 0)
+            Replay.workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+            Replay.screenGranted = false
+            Replay.workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+            precondition(Replay.warning == nil)
+            let captures = Replay.captures
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+            precondition(Replay.warning == .screen && Replay.captures == captures)
+            Replay.model?.options.mode = .manual
+            precondition(Replay.warning == nil)
+            Replay.model?.options.mode = .automatic
+            Replay.screenGranted = true
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+            precondition(Replay.setupCount == 0 && Replay.warning == nil && Replay.captures > captures)
+            print("Passed quiet upgrade, wake, mode switch and permission recovery checks")
             return
         }
         #endif
