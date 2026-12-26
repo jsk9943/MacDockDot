@@ -152,9 +152,13 @@ final class Overlay {
         guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
               apps.count == row.icons.count else { return }
         let frame = row.panelFrame(primaryHeight: primary.frame.height)
-        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        let changedScreen = panel.frame != frame
+        if changedScreen {
+            for layer in layers { layer.dot.removeAnimation(forKey: "position") }
+            panel.setFrame(frame, display: false)
+        }
         let inset = options.inset(from: native)
-        let applyStyle = restyle || layers.count != apps.count || !panel.isVisible
+        let applyStyle = restyle || changedScreen || layers.count != apps.count || !panel.isVisible
         let scale = panel.backingScaleFactor
         let active = applyStyle ? front?.index(in: apps) : nil
         CATransaction.begin()
@@ -180,10 +184,10 @@ final class Overlay {
         while layers.count < apps.count { layers.append(makeLayers()) }
         let canvas = row.canvas
         let visible = panel.isVisible
+        let horizontal = row.edge == .bottom
         for i in layers.indices {
             let (mask, dot) = layers[i]
             let icon = row.icons[i]
-            let horizontal = row.edge == .bottom
             // The native-dot cover and the custom mark must move together.
             let offset = projection?.offset(for: icon, at: i) ?? 0
             let along = horizontal ? icon.midX + offset - canvas.minX : canvas.maxY - icon.midY - offset
@@ -194,7 +198,7 @@ final class Overlay {
                 let delta = horizontal ? abs(old.x - position.x) : abs(old.y - position.y)
                 // Only bridge a discrete jump during a Dock rearrangement.
                 // Continuous movement is driven directly by the display link.
-                if bridgeJump && visible && !dot.bounds.isEmpty && (6...80).contains(delta) {
+                if bridgeJump && !changedScreen && visible && !dot.bounds.isEmpty && (6...80).contains(delta) {
                     let animation = CABasicAnimation(keyPath: "position")
                     animation.fromValue = dot.presentation()?.position ?? old
                     animation.toValue = position
@@ -209,7 +213,8 @@ final class Overlay {
             mask.position = horizontal ? CGPoint(x: along, y: native)
                 : CGPoint(x: row.edge == .left ? native : canvas.width - native, y: along)
             if applyStyle {
-                let style = Mark(active: active == i, edge: row.edge, ink: appearance.ink,
+                let ink = appearance.ink(at: i, perIcon: options.perIconContrast)
+                let style = Mark(active: active == i, edge: row.edge, ink: ink,
                                  options: options, hasFocus: front != nil)
                 mask.isHidden = appearance.patches[i] == nil
                 mask.bounds = CGRect(x: 0, y: 0, width: Appearance.patchSize, height: Appearance.patchSize)

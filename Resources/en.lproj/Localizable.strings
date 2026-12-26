@@ -7,6 +7,8 @@
 "버그 제보" = "Report a Bug";
 "문서를 열 수 없습니다." = "Unable to open this document.";
 "완료" = "Done";
+"업데이트 내역" = "Release Notes";
+"현재 버전" = "Current";
 "macOS에서 앱을 찾지 못했습니다. 응용 프로그램 폴더에 설치한 앱을 다시 열어 주세요." = "macOS couldn’t find the app. Open the copy installed in Applications.";
 "로그인 항목 변경을 확인할 수 없습니다. 시스템 설정에서 MacDockDots 항목을 확인하세요." = "Couldn’t verify the login item change. Check MacDockDots in System Settings.";
 "임시 위치에서는 자동 실행을 설정할 수 없습니다. 앱을 종료하고 MacDockDots.app을 응용 프로그램 폴더에 복사한 뒤 그곳에서 다시 열어 주세요." = "You can’t enable Open at Login from a temporary location. Quit MacDockDots, copy it to Applications, then open it there.";
@@ -100,6 +102,10 @@
 "시스템 설정 → 개인정보 보호 및 보안 → %@" = "System Settings → Privacy & Security → %@";
 "색상 모드" = "Color Mode";
 "자동 대비" = "Auto Contrast";
+"대비 기준" = "Contrast Scope";
+"Dock 전체" = "Entire Dock";
+"아이콘별" = "Per Icon";
+"각 아이콘 주변의 배경 밝기에 맞춰 자동 대비 색상을 따로 정합니다." = "Auto Contrast uses the background brightness near each icon.";
 "수동 색상 · 화면 기록 없이" = "Manual · No Screen Recording";
 "Dock 접근" = "Dock Access";
 "화면 기록 불필요" = "No recording needed";

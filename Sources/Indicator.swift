@@ -69,7 +69,17 @@ enum Ink: Equatable {
 struct Appearance {
     static let patchSize: CGFloat = 10
     let ink: Ink
+    let iconInks: [Ink?]
     let patches: [CGImage?]
+
+    func ink(at index: Int, perIcon: Bool) -> Ink {
+        perIcon ? iconInks[index] ?? ink : ink
+    }
+
+    static func manual(count: Int) -> Appearance {
+        Appearance(ink: .white, iconInks: Array(repeating: nil, count: count),
+                   patches: Array(repeating: nil, count: count))
+    }
 }
 
 struct Samples {
@@ -129,16 +139,24 @@ struct Samples {
         return (values[8] + values[9]) / 2
     }
 
-    func appearance(row: DockRow, native: CGFloat, inset: CGFloat,
-                    previous: Ink?, coverNative: Bool) -> Appearance {
-        let values = row.centers(inset: inset).map { sample(at: $0, edge: row.edge) }.sorted()
-        let n = values.count
-        let median = n > 0 ? (values[(n-1)/2] + values[n/2]) / 2 : 0
-        let ink = Ink.contrasting(median, previous: previous)
+    func brightness(row: DockRow, inset: CGFloat) -> [Double] {
+        row.centers(inset: inset).map { sample(at: $0, edge: row.edge) }
+    }
+
+    func appearance(row: DockRow, native: CGFloat, brightness: [Double],
+                    previous: Appearance?, coverNative: Bool) -> Appearance {
+        let sorted = brightness.sorted()
+        let n = sorted.count
+        let median = n > 0 ? (sorted[(n-1)/2] + sorted[n/2]) / 2 : 0
+        let ink = Ink.contrasting(median, previous: previous?.ink)
+        let previousInks = previous?.iconInks ?? []
+        let iconInks = brightness.enumerated().map { i, value in
+            Ink.contrasting(value, previous: previousInks.indices.contains(i) ? previousInks[i] : nil)
+        }
         let patches = row.centers(inset: native).map {
             coverNative ? patch(at: $0, edge: row.edge) : nil
         }
-        return Appearance(ink: ink, patches: patches)
+        return Appearance(ink: ink, iconInks: iconInks, patches: patches)
     }
 
     // Reconstruct each scanline across the original indicator from two points

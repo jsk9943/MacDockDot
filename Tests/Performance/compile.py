@@ -17,9 +17,18 @@ s = (src / 'main.swift').read_text().split('@main')[0]
 manual = 'enum ColorMode' in (src / 'Options.swift').read_text()
 flags = ['-D', 'HAS_MANUAL_MODE'] if manual else []
 if 'controls.checkDock(' in s: flags.extend(['-D', 'HAS_DOCK_PROBE'])
-s = splice(s, '        do {\n            try ReinstallSettings', '        controls.changed', '')
-s = splice(s, '        let prefs = UserDefaults', '        let height =', '        pid = 1\n')
-s = splice(s, '        running.removeAll', '        lastSettingsCheck = clock', '')
+if (src / 'DockEnvironment.swift').exists():
+    flags.extend(['-D', 'HAS_PER_ICON_CONTRAST'])
+    s = splice(s, '        do {\n            try ReinstallSettings', '        tracker.onRead', '')
+    for module in ['DockEnvironment', 'DockTracker', 'ContrastSampler']:
+        s += '\n' + (src / (module + '.swift')).read_text()
+    s = splice(s, '        let prefs = UserDefaults', '        let height =',
+               '        pid = 1\n        magnification = true\n        let changed = false\n')
+    s = splice(s, '        running.removeAll', '        lastAppCheck = now', '')
+else:
+    s = splice(s, '        do {\n            try ReinstallSettings', '        controls.changed', '')
+    s = splice(s, '        let prefs = UserDefaults', '        let height =', '        pid = 1\n')
+    s = splice(s, '        running.removeAll', '        lastSettingsCheck = clock', '')
 s = s.replace('Controls()', 'ReplayControls()').replace('NSWorkspace.shared.notificationCenter','Replay.workspace')
 s = s.replace('DockReader()', 'ReplayReader()').replace('SCScreenshotManager.captureImage', 'Replay.captureImage')
 s = s.replace('DockAccess.allowed()', 'Replay.allowed').replace('CGPreflightScreenCaptureAccess()', 'Replay.screenAccess')

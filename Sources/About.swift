@@ -29,10 +29,13 @@ struct AboutView: View {
             Text("MacDockDots").font(.system(size: 23, weight: .bold)).padding(.top, 6)
             Text(AppInfo.version).foregroundStyle(.secondary).textSelection(.enabled).padding(.top, 4)
             Text(L("개발자 %@", "jsk9943")).font(.callout).foregroundStyle(.secondary).padding(.top, 5)
-            Button(updates.available.map { L("버전 %@ 보기…", $0) } ?? L("업데이트 확인…")) {
-                updates.check()
+            HStack(spacing: 10) {
+                ReleaseNotesButton()
+                Button(updates.available.map { L("버전 %@ 보기…", $0) } ?? L("업데이트 확인…")) {
+                    updates.check()
+                }.buttonStyle(.borderedProminent).disabled(!updates.canCheck)
             }
-            .buttonStyle(.borderedProminent).disabled(!updates.canCheck).padding(.vertical, 19)
+            .padding(.vertical, 19)
             HStack(spacing: 22) {
                 Link(destination: AppInfo.repository) { Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
                 Link(destination: AppInfo.repository.appendingPathComponent("issues")) {

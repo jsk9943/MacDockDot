@@ -16,19 +16,20 @@ struct IndicatorStatus: Equatable {
 
 @MainActor
 final class SettingsModel: ObservableObject {
-    private let preferences: UserDefaults
+    private let writer: OptionWriter
     let colors = IndicatorColorPanel()
     let updates = Updates()
 
     init(preferences: UserDefaults = .standard) {
-        self.preferences = preferences
-        options = DotOptions.load(from: preferences)
+        let writer = OptionWriter(preferences)
+        self.writer = writer
+        options = writer.saved
     }
 
     @Published var options: DotOptions {
         didSet {
             guard options != oldValue else { return }
-            options.save(to: preferences)
+            writer.update(options, from: oldValue)
             changed(oldValue)
         }
     }
@@ -40,6 +41,8 @@ final class SettingsModel: ObservableObject {
     var manage: () -> Void = {}
     var setLogin: (Bool) -> Void = { _ in }
     @Published var loginStatus = LoginItem.main.status()
+
+    func flushOptions() { writer.flush(options) }
 
     func refreshLogin() {
         let status = LoginItem.main.status()
@@ -77,6 +80,14 @@ struct SettingsView: View {
     private var hasBar: Bool { model.options.style == .standard || model.options.style == .minimal }
 
     private var manual: Bool { model.options.mode == .manual }
+
+    private var colorHelp: String {
+        if manual { return L("점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 기본 표시기를 끄세요.") }
+        if model.options.perIconContrast {
+            return L("각 아이콘 주변의 배경 밝기에 맞춰 자동 대비 색상을 따로 정합니다.")
+        }
+        return L("Dock 밝기에 맞춰 색상을 바꿉니다. 화면 기록 없이 쓰려면 수동 색상을 선택하세요.")
+    }
 
     private func colorButton(_ target: IndicatorColorPanel.Target) -> some View {
         let rgb = target == .active ? model.options.activeColor : model.options.backgroundColor
@@ -217,18 +228,22 @@ struct SettingsView: View {
                 }.frame(height: 45)
                 Divider()
                 HStack {
-                    Label(L("백그라운드 앱"), systemImage: "square.stack.3d.up")
-                    Spacer()
                     if manual {
+                        Label(L("백그라운드 앱"), systemImage: "square.stack.3d.up")
+                        Spacer()
                         colorButton(.background)
                     } else {
-                        Text(L("자동 대비")).foregroundStyle(.secondary)
+                        Label(L("대비 기준"), systemImage: "circle.lefthalf.filled")
+                        Spacer()
+                        Picker(L("대비 기준"), selection: $model.options.perIconContrast) {
+                            Text(L("Dock 전체")).tag(false)
+                            Text(L("아이콘별")).tag(true)
+                        }
+                        .labelsHidden().pickerStyle(.segmented).fixedSize()
                     }
                 }.frame(height: 45)
             }
-            Label(manual ? L("점이 겹치면 시스템 설정 → 데스크탑 및 Dock에서 기본 표시기를 끄세요.")
-                         : L("Dock 밝기에 맞춰 색상을 바꿉니다. 화면 기록 없이 쓰려면 수동 색상을 선택하세요."),
-                  systemImage: manual ? "info.circle" : "circle.lefthalf.filled")
+            Label(colorHelp, systemImage: manual ? "info.circle" : "circle.lefthalf.filled")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .padding(.top, 11)
         }
@@ -419,6 +434,7 @@ private struct UpdateSettings: View {
                     Text(AppInfo.version).foregroundStyle(.secondary)
                 }
                 Spacer()
+                ReleaseNotesButton()
                 Button(updates.available.map { L("버전 %@ 보기…", $0) } ?? L("지금 확인…")) {
                     updates.check()
                 }.buttonStyle(.borderedProminent).disabled(!updates.canCheck)

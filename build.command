@@ -23,7 +23,7 @@ inputs() {
     printf '%s\n' "$identity" "${flags[@]}"
     xcrun --show-sdk-version
     swiftc --version
-    shasum -a 256 Info.plist build.command scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns Resources/*.lproj/*.strings LICENSE PRIVACY*.md
+    shasum -a 256 Info.plist build.command scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns Resources/*.lproj/*.strings Resources/ReleaseNotes.json LICENSE PRIVACY*.md
 }
 fingerprint="$(inputs | shasum -a 256)"
 # Avoid replacing an unchanged, already verified application when packaging.
@@ -40,7 +40,7 @@ trap 'rm -rf "$stage"' EXIT
 target="$stage/MacDockDots.app"
 mkdir -p "$target/Contents/MacOS" "$target/Contents/Resources"
 plutil -lint Resources/*.lproj/*.strings
-cp -R Resources/*.lproj Resources/AppIcon.icns LICENSE PRIVACY*.md "$target/Contents/Resources/"
+cp -R Resources/*.lproj Resources/ReleaseNotes.json Resources/AppIcon.icns LICENSE PRIVACY*.md "$target/Contents/Resources/"
 cp "$sparkle/LICENSE" "$target/Contents/Resources/Sparkle-LICENSE"
 framework="$target/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$target/Contents/Frameworks"
