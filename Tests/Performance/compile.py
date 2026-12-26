@@ -34,6 +34,7 @@ else:
     s = splice(s, '        running.removeAll', '        lastSettingsCheck = clock', '')
 s = s.replace('Controls()', 'ReplayControls()').replace('NSWorkspace.shared.notificationCenter','Replay.workspace')
 s = s.replace('DockReader()', 'ReplayReader()').replace('SCScreenshotManager.captureImage', 'Replay.captureImage')
+s = s.replace('URL.applicationSupportDirectory.appending(path: "com.apple.wallpaper/Store")', 'Replay.wallpaperStore')
 s = s.replace('DockAccess.allowed()', 'Replay.allowed').replace('CGPreflightScreenCaptureAccess()', 'Replay.screenAccess')
 s = s.replace('mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved)', 'Replay.mouse =')
 s = s.replace('observeMenus(pid: environment.pid)', 'Replay.menuChanged = { [weak self] in self?.menuChanged(opened: $0) }')

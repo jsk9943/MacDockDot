@@ -1,5 +1,14 @@
 # MacDockDots 성능 비교
 
+## 배경화면 변경 후 자동 대비 갱신
+
+```sh
+python3 Tests/Performance/compile.py Sources .build/wallpaper-replay
+.build/wallpaper-replay/replay wallpaper 1
+```
+
+임시 폴더에서 설정 파일을 연속으로 교체해 변경 알림을 발생시킵니다. 첫 0.4초 안에 한 번 갱신하고 전환 중 총 2~3회 측정하는지, 두 번째 변경도 감지하는지, 수동 색상으로 바꾸면 측정이 멈추는지 확인합니다. 실제 배경화면은 변경하지 않으며 Dock 화면은 합성 이미지로 대체합니다.
+
 ## Dock 메뉴가 열리고 닫힐 때 위치 추적
 
 ```sh

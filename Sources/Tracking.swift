@@ -175,8 +175,14 @@ struct SampleSchedule {
     private var retryDelay = 1.0
     private var reference: [Double]?
     private var stableCount = 0
+    private var wallpaperChangedAt: Double?
 
     var firstAttempt: Bool { lastAttempt == -.infinity }
+
+    mutating func wallpaperChanged(at now: Double) {
+        // Multiple writes during one transition share the same capture budget.
+        wallpaperChangedAt = now
+    }
 
     mutating func invalidateBrightness() {
         reference = nil
@@ -187,7 +193,7 @@ struct SampleSchedule {
         guard now >= retryAt else { return false }
         // Geometry changes must not bypass either the minimum or failure delay.
         let elapsed = now - lastAttempt
-        if reference == nil { return elapsed >= 0.6 }
+        if wallpaperChangedAt != nil || reference == nil { return elapsed >= 0.6 }
         if stableCount >= 6 { return elapsed >= policy.sampleInterval * 4 }
         if stableCount >= 3 { return elapsed >= policy.sampleInterval * 2 }
         return elapsed >= policy.sampleInterval
@@ -201,9 +207,18 @@ struct SampleSchedule {
         retryDelay = min(30, retryDelay * 2)
     }
 
-    mutating func succeeded(_ brightness: [Double]) {
+    @discardableResult
+    mutating func succeeded(_ brightness: [Double]) -> Bool {
+        if let changed = wallpaperChangedAt, lastAttempt < changed { return false }
         retryDelay = 1
         retryAt = -.infinity
+        if let changed = wallpaperChangedAt {
+            // Take a final sample after the fade, then resume the previous idle
+            // cadence without counting transitional colors as instability.
+            reference = brightness
+            if lastAttempt - changed >= 1.2 { wallpaperChangedAt = nil }
+            return true
+        }
         // Compare every icon against a fixed reference so gradual changes count.
         if let reference, reference.count == brightness.count,
            zip(reference, brightness).allSatisfy({ abs($0 - $1) < 0.01 }) {
@@ -212,5 +227,6 @@ struct SampleSchedule {
             reference = brightness
             stableCount = 0
         }
+        return true
     }
 }

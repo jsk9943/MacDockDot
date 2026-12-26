@@ -39,6 +39,7 @@ final class ReplayControls {
 
 enum Replay {
     static let workspace = NotificationCenter()
+    static let wallpaperStore = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     static let allowed = true
     static var setupCount = 0
     #if HAS_PERMISSION_MONITOR
@@ -179,7 +180,7 @@ actor ReplayReader {
         let cycle = Int(t)
         let phase = min(1, (t - Double(cycle)) / 0.32)
         let adding = cycle % 2 == 0
-        let amount = Replay.scenario == "idle" ? 0 : adding ? phase : 1 - phase
+        let amount = ["idle", "wallpaper"].contains(Replay.scenario) ? 0 : adding ? phase : 1 - phase
         let n = amount > 0 ? 21 : 20
         var icons = [CGRect]()
         for i in 0..<n {
@@ -241,10 +242,38 @@ final class ReplayLink {
             Replay.dockState = .missing
         }
         #endif
+        try! FileManager.default.createDirectory(at: Replay.wallpaperStore, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: Replay.wallpaperStore) }
         let app = AppDelegate()
         Replay.start = .infinity
         app.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+        #if HAS_MANUAL_MODE
+        if Replay.scenario == "wallpaper" {
+            func wait(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+            func change() {
+                let file = Replay.wallpaperStore.appendingPathComponent("Index.plist")
+                for i in 0..<6 { try! Data([UInt8(i)]).write(to: file, options: .atomic) }
+            }
+            let initial = Replay.captures
+            let draws = Replay.draws
+            change()
+            wait(0.4)
+            precondition(Replay.captures == initial + 1 && Replay.draws > draws, "missed or duplicated refresh")
+            wait(2.4)
+            let settled = Replay.captures
+            precondition((2...3).contains(settled - initial), "unbounded or missing fade samples")
+            change()
+            wait(0.4)
+            precondition(Replay.captures == settled + 1, "lost watcher after atomic replacement")
+            Replay.model?.options.mode = .manual
+            change()
+            wait(1.5)
+            precondition(Replay.captures == settled + 1, "wallpaper refresh leaked into manual mode")
+            print("Passed wallpaper burst, fade, repeat change and manual mode (\(settled - initial) captures during transition)")
+            return
+        }
+        #endif
         if Replay.scenario == "menu" {
             let initialReads = Replay.reads
             func wait(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }

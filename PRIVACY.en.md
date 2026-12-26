@@ -12,6 +12,8 @@ MacDockDots reads the running status, names, paths, positions and sizes of Dock 
 **Screen Recording (Auto Contrast only)**
 This permission allows access to the full screen. MacDockDots captures a strip 22 points deep along the Dock edge, limited to the span of running icons. It measures brightness and reconstructs the background around the built-in dots. Parts of the wallpaper or other windows may appear in this strip. The app records no video or audio.
 
+In Auto Contrast mode, MacDockDots resamples the Dock when macOS reports changes to the wallpaper settings folder. It does not read the contents of the settings file or the original wallpaper image.
+
 **System and app information**
 MacDockDots uses app names, bundle identifiers, install paths, the active app, Dock settings, display layout and pointer position to identify the active app, place indicators and adjust refresh timing. It uses mouse clicks and Dock menu notifications to align indicators as menus open and close.
 
