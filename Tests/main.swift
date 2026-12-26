@@ -150,33 +150,64 @@ check(DotOptions(barLength: 24).length == 20, "rendering limit")
 check(DotOptions().animatesFocus(reduceMotion: false), "animate by default")
 check(!DotOptions().animatesFocus(reduceMotion: true), "honor Reduce Motion")
 check(!DotOptions(animateFocus: false).animatesFocus(reduceMotion: false), "disable app switching animation")
-for style in IndicatorStyle.allCases where style != .standard {
-    check(!DotOptions(style: style).animatesFocus(reduceMotion: false), "only standard changes shape")
+func pathCommands(_ path: CGPath) -> [CGPathElementType] {
+    var commands = [CGPathElementType]()
+    path.applyWithBlock { commands.append($0.pointee.type) }
+    return commands
 }
-for edge in [Edge.bottom, .left, .right] {
-    let layer = CAShapeLayer()
-    let look = DotOptions(mode: .manual, barLength: 20)
-    let dot = Mark(active: false, edge: edge, ink: .white, options: look)
-    let bar = Mark(active: true, edge: edge, ink: .white, options: look)
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    dot.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: true)
-    check(layer.animation(forKey: "focus") == nil, "first appearance is immediate")
-    bar.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: true)
-    let group = layer.animation(forKey: "focus") as? CAAnimationGroup
-    let changes = group?.animations as? [CABasicAnimation] ?? []
-    check(group?.duration == 0.16 && changes.map { $0.keyPath } ==
-          ["bounds", "path", "fillColor", "opacity", "strokeColor"], "synchronized shape and color")
-    check(layer.bounds.size == bar.size && layer.path == bar.path, "final geometry on each edge")
-    bar.apply(to: layer, scale: 2, focusChanged: false, motionEnabled: true)
-    check(layer.animation(forKey: "focus") != nil, "restyle preserves transition")
-    dot.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: true)
-    check(layer.animationKeys() == ["focus"] && layer.bounds.size == dot.size, "rapid reversal replaces animation")
-    bar.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: false)
-    check(layer.animation(forKey: "focus") == nil && layer.bounds.size == bar.size, "immediate when disabled")
-    dot.apply(to: layer, scale: 2, focusChanged: false, motionEnabled: true)
-    check(layer.animation(forKey: "focus") == nil, "size change alone is immediate")
-    CATransaction.commit()
+for style in IndicatorStyle.allCases {
+    let look = DotOptions(mode: .manual, style: style, barLength: 20)
+    check(look.animatesFocus(reduceMotion: false), "support every style")
+    for edge in [Edge.bottom, .left, .right] {
+        let indicator = IndicatorLayer()
+        let layer = indicator.shape
+        let idle = Mark(active: false, edge: edge, ink: .white, options: look)
+        let active = Mark(active: true, edge: edge, ink: .white, options: look)
+        if style == .ring || style == .diamond {
+            check(pathCommands(idle.path(active: false, forAnimation: true)) ==
+                  pathCommands(active.path(active: true, forAnimation: true)), "matching interior paths")
+        } else {
+            check(pathCommands(idle.path) == pathCommands(active.path), "matching paths")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        indicator.apply(idle, scale: 2, motionEnabled: true)
+        check(layer.animation(forKey: "focus") == nil, "first appearance is immediate")
+        indicator.apply(active, scale: 2, motionEnabled: true)
+        let group = layer.animation(forKey: "focus") as? CAAnimationGroup
+        let changes = group?.animations as? [CAPropertyAnimation] ?? []
+        let keys = Set(changes.compactMap { $0.keyPath })
+        check(group?.duration == 0.16 && keys.isSuperset(of: ["fillColor", "opacity", "strokeColor"]),
+              "synchronized color transition")
+        switch style {
+        case .standard, .minimal:
+            check(keys.isSuperset(of: ["bounds", "path"]), "resize about center")
+        case .classic:
+            check(keys.contains("transform.scale"), "pulse the dot")
+        case .neon:
+            check(keys.isSuperset(of: ["shadowColor", "shadowOpacity", "shadowRadius"]), "animate glow")
+        case .ring, .diamond:
+            check(keys.contains("path") && idle.path != active.path, "animate the interior")
+            if style == .diamond {
+                let contour = pathCommands(active.path(active: true, forAnimation: true))
+                check(contour.filter { $0 == .addLineToPoint }.count == 8, "explicit closing edges during collapse")
+            }
+        }
+        check(layer.bounds.size == active.size && layer.path == active.path, "final geometry on each edge")
+        indicator.apply(active, scale: 2, motionEnabled: true)
+        check(layer.animation(forKey: "focus") != nil, "restyle preserves transition")
+        indicator.apply(idle, scale: 2, motionEnabled: true)
+        check(layer.animationKeys() == ["focus"] && layer.bounds.size == idle.size, "rapid reversal replaces animation")
+        indicator.apply(active, scale: 2, motionEnabled: false)
+        check(layer.animation(forKey: "focus") == nil && layer.bounds.size == active.size, "immediate when disabled")
+        indicator.apply(active, scale: 2, motionEnabled: true)
+        check(layer.animation(forKey: "focus") == nil, "unchanged roles do not animate")
+        indicator.apply(idle, scale: 2, motionEnabled: true)
+        let next = DotOptions(style: style == .ring ? .classic : .ring)
+        indicator.apply(Mark(active: false, edge: edge, ink: .white, options: next), scale: 2, motionEnabled: true)
+        check(layer.animation(forKey: "focus") == nil, "style switch cancels the previous effect")
+        CATransaction.commit()
+    }
 }
 let normal = DockRow(screen: screen, edge: .bottom, icons: [
     CGRect(x: -900, y: 610, width: 48, height: 48), CGRect(x: -840, y: 610, width: 48, height: 48)])

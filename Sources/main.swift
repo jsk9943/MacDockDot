@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let active = Focus(path: app.bundleURL?.standardizedFileURL.path, bundleID: app.bundleIdentifier, title: app.localizedName)
         if front != active {
             front = active
-            draw(restyle: true, focusChanged: true)
+            draw(restyle: true)
         }
     }
 
@@ -355,10 +355,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         projection = nil
     }
 
-    private func draw(restyle: Bool, previous: [Int?]? = nil, focusChanged: Bool = false) {
+    private func draw(restyle: Bool, previous: [Int?]? = nil) {
         guard let row = lastRow, let native = detectedInset, let appearance else { return }
         overlay.show(row: row, native: native, options: controls.model.options, appearance: appearance,
-                     apps: apps, front: front, restyle: restyle, previous: previous, focusChanged: focusChanged,
+                     apps: apps, front: front, restyle: restyle, previous: previous,
                      projection: projection, bridgeJump: tracker.motion.deadline > clock && !environment.reduceMotion)
     }
 

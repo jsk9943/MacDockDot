@@ -1,20 +1,11 @@
 import SwiftUI
 
-// Use the overlay path at each intermediate width while SwiftUI animates the frame.
-private struct SampleShape: Shape {
-    let mark: Mark
-
-    func path(in rect: CGRect) -> Path {
-        Path(mark.path(in: rect))
-    }
-}
-
 struct IndicatorSample: View {
     let mark: Mark
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let path = SampleShape(mark: mark)
+        let path = Path(mark.path)
         let color = Color(nsColor: mark.color)
         path.fill(color, style: FillStyle(eoFill: true))
             .overlay {
@@ -26,6 +17,32 @@ struct IndicatorSample: View {
             .shadow(color: mark.glow ? color.opacity(0.9) : .clear, radius: 1.5)
             .frame(width: mark.size.width, height: mark.size.height)
             .opacity(mark.opacity)
+    }
+}
+
+// Keep the preview canvas fixed while the indicator changes inside it.
+private struct PreviewIndicator: NSViewRepresentable {
+    let mark: Mark
+    let motionEnabled: Bool
+    @Environment(\.displayScale) private var scale
+
+    func makeCoordinator() -> IndicatorLayer { IndicatorLayer() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.layer = CALayer()
+        view.wantsLayer = true
+        let shape = context.coordinator.shape
+        shape.position = CGPoint(x: 28, y: 11)
+        view.layer?.addSublayer(shape)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        context.coordinator.apply(mark, scale: scale, motionEnabled: motionEnabled)
+        CATransaction.commit()
     }
 }
 
@@ -62,12 +79,10 @@ struct SettingsDock: View {
             VStack(spacing: -6) {
                 Image(nsImage: app.image).resizable().frame(width: 56, height: 56)
                     .offset(y: hovered == i ? -3 : 0)
-                IndicatorSample(mark: mark)
-                    .animation(options.animatesFocus(reduceMotion: reduceMotion)
-                               ? .timingCurve(0.22, 0.65, 0.32, 1, duration: DotOptions.transitionDuration)
-                               : nil, value: mark.active)
-                    .offset(y: 11 - options.inset(from: native))
+                PreviewIndicator(mark: mark, motionEnabled: options.animatesFocus(reduceMotion: reduceMotion))
                     .frame(width: 56, height: 22)
+                    .offset(y: 11 - options.inset(from: native))
+                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
         }

@@ -2,13 +2,16 @@
 
 # <img src="docs/icon.png" width="44" alt=""> MacDockDots
 
-MacDockDots는 Dock에서 **지금 쓰는 앱을 막대**로, **다른 실행 앱을 점**으로 표시하는 macOS 메뉴 막대 앱입니다. 배경에 맞춰 색상을 자동으로 바꾸거나 원하는 색과 모양을 직접 고를 수 있습니다.
+MacDockDots는 Dock에서 **지금 쓰는 앱**과 **다른 실행 앱**을 구분해 주는 macOS 메뉴 막대 앱입니다. 기본 스타일에서는 활성 앱 아래에 막대가, 다른 실행 앱 아래에 점이 표시됩니다. 여섯 가지 스타일마다 앱 전환 효과가 다르며, 색상은 배경에 맞추거나 직접 고를 수 있습니다.
 
-MacDockDots is a macOS menu bar app that marks the active app in the Dock with a bar and other running apps with dots. Let the colors adapt to the background or choose your own colors and shapes.
+MacDockDots is a macOS menu bar app that highlights the active app in your Dock. The Standard style shows a bar under the active app and dots under other running apps. Each of the six styles has its own transition. Let the colors adapt to the background or choose your own.
 
 **[MacDockDots 다운로드 / Download](https://github.com/jsk9943/MacDockDot/releases/latest)** · Apple Silicon · macOS 15.2+
 
-<img src="docs/preview.png" alt="Safari 아래 파란 막대와 다른 앱 아래 흰 점이 표시된 Dock / A blue bar under Safari and white dots under other running apps" width="580">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview.png">
+  <img src="docs/preview.gif" alt="활성 앱이 바뀔 때 기본, 클래식, 미니멀, 네온, 링, 다이아몬드 스타일의 Dock 표시 변화 / Dock indicators switching between apps in all six styles — Standard, Classic, Minimal, Neon, Ring and Diamond" width="580">
+</picture>
 
 <details>
 <summary><strong>한국어 사용 설명서</strong></summary>
@@ -52,7 +55,14 @@ MacDockDots는 Apple 공증을 받지 않아 macOS가 처음 실행할 때 개�
 | <img src="docs/dock-access.png" alt="Dock 접근 설정 열기 버튼과 MacDockDots 스위치 예시" width="310"> | <img src="docs/screen-recording.png" alt="화면 기록 설정 안내" width="310"> |
 | macOS 버전에 따라 **손쉬운 사용** 또는 **시스템 및 앱 보호 기능 오버라이드**에서 허용합니다. | **화면 및 시스템 오디오 녹음**에서 화면 기록을 켜세요. 오디오만 허용하면 밝기를 읽을 수 없습니다. |
 
-목록에 앱이 없으면 안내창에서 **목록에 없을 때 → MacDockDots 경로 복사**를 누르세요. 시스템 설정의 **+**를 누른 다음 파일 선택 창에서 **⇧⌘G**를 누르고 경로를 붙여 넣으세요. Return을 누른 뒤 현재 실행 중인 MacDockDots가 맞는지 확인하고 추가하세요.
+**목록에 MacDockDots가 없으면** 권한에 따라 다음과 같이 추가하세요.
+
+- **Dock 접근** — 목록 아래 **+**를 누르세요. 메뉴가 열리면 최근 요청에서 MacDockDots를 선택하세요. 목록에 추가되지 않으면 **+ → 앱 선택…**을 누르세요. 파일 선택 창에서는 **응용 프로그램** 폴더의 MacDockDots를 선택하세요.
+- **화면 기록** — **화면 및 시스템 오디오 녹음**에서 위쪽 **+**를 눌러 MacDockDots를 추가하세요. 아래쪽 **+**는 시스템 오디오만 허용합니다.
+
+같은 이름의 앱이 여러 곳에 있으면 안내창의 **도움말 → Finder에서 앱 보기**로 실행 중인 앱을 확인하세요. 경로로 직접 찾으려면 **목록에 없을 때 → MacDockDots 경로 복사**를 선택하세요. 파일 선택 창에서 **⇧⌘G**를 누르고 경로를 붙여 넣은 뒤 Return을 누르세요.
+
+허용한 뒤에도 다음 단계로 넘어가지 않으면 **도움말 → 앱 다시 실행**을 누르세요. 문제가 계속되면 [권한 복구 방법](#이전-권한-등록이-남아-있을-때)을 확인하세요.
 
 </details>
 
@@ -64,12 +74,7 @@ MacDockDots는 Apple 공증을 받지 않아 macOS가 처음 실행할 때 개�
 
 기존 표시 설정은 유지됩니다. **점과 막대가 정상적으로 보이면 따로 할 일이 없습니다.** 최초 설정을 마친 뒤에는 Mac을 재시동해도 권한 안내창이 자동으로 열리지 않습니다.
 
-앱 서명 방식이 바뀌면 macOS에서 권한을 다시 허용해야 할 수 있습니다. 메뉴 막대에 경고 삼각형이 보이면 **MacDockDots → 권한 확인…**을 여세요. 업데이트 후 권한 안내창이 나타나면 다음 중 하나를 선택하세요.
-
-- **권한 설정하기**를 누르면 현재 모드에서 확인할 권한을 안내합니다.
-- **나중에**를 누르면 창이 닫힙니다. 메뉴 막대에서 언제든 이어서 설정할 수 있습니다.
-
-권한을 복구하면 경고가 사라지고 표시가 다시 시작됩니다. 이미 허용했는데 점이 보이지 않으면 [권한 복구 방법](#이전-권한-등록이-남아-있을-때)을 확인하세요.
+메뉴 막대에 경고 삼각형이 보이면 **MacDockDots → 권한 확인…**을 열고 현재 색상 모드에 필요한 권한을 확인하세요. 권한을 복구하면 경고가 사라지고 표시가 다시 시작됩니다. 이미 허용했는데 점이 보이지 않으면 [권한 복구 방법](#이전-권한-등록이-남아-있을-때)을 확인하세요.
 
 ### 업데이트 확인과 자동 설치
 
@@ -96,13 +101,22 @@ MacDockDots는 Apple 공증을 받지 않아 macOS가 처음 실행할 때 개�
 
 메뉴 막대에서 **MacDockDots → 인디케이터 설정…**을 여세요. 미리보기에서 아이콘을 클릭하면 활성 앱 표시가 이동합니다. 해와 달 버튼으로 밝은 배경과 어두운 배경을 비교할 수 있습니다. 실제 앱이나 Mac의 화면 모드는 바뀌지 않습니다.
 
-<img src="docs/manual-colors.png" alt="활성 앱 전환 애니메이션과 앱별 표시 색상을 설정하는 디자인 탭" width="520">
+<img src="docs/manual-colors.png" alt="활성 앱 전환 애니메이션 스위치와 활성 앱 및 백그라운드 앱의 색상 설정이 있는 디자인 탭" width="520">
 
 ### 활성 앱 전환 애니메이션
 
-**기본** 스타일에서 Dock 아이콘을 클릭하거나 ⌘Tab으로 앱을 전환하면 이전 앱의 막대가 가운데로 줄어들면서 새 앱의 점이 양쪽으로 늘어납니다. 모양과 색상, 불투명도가 0.16초 동안 함께 바뀝니다.
+**디자인**에서 스타일을 고르고 미리보기의 아이콘을 번갈아 눌러 보세요. 실제 Dock에서도 아이콘을 클릭하거나 ⌘Tab으로 앱을 전환하면 같은 효과가 0.16초 동안 나타납니다.
 
-**디자인 → 활성 앱 전환 애니메이션**은 기본으로 켜져 있습니다. 미리보기에서 아이콘을 번갈아 눌러 보세요. 스위치를 끄면 즉시 전환됩니다. 다른 스타일을 사용하거나 macOS의 **동작 줄이기**가 켜져 있으면 스위치가 비활성화되고 저장한 선택은 유지됩니다.
+| 스타일 | 앱을 전환할 때 |
+| --- | --- |
+| 기본 | 이전 앱의 막대가 점으로 줄어들고 새 앱의 점은 양쪽으로 늘어나 막대가 됩니다. |
+| 클래식 | 이전 앱의 점은 살짝 작아지고 새 앱의 점은 커졌다가 원래 크기로 돌아옵니다. |
+| 미니멀 | 이전 앱의 선은 짧고 가늘어지고 새 앱의 선은 길고 굵어집니다. |
+| 네온 | 이전 앱의 빛은 잦아들고 새 앱의 점 주위로 빛이 잠깐 퍼집니다. |
+| 링 | 이전 링의 가운데 점이 사라지고 새 링의 가운데 점이 커지며 나타납니다. |
+| 다이아몬드 | 이전 다이아몬드의 가운데가 비고 새 다이아몬드의 안쪽이 채워집니다. |
+
+**디자인 → 활성 앱 전환 애니메이션**은 기본으로 켜져 있습니다. 스위치를 끄면 모든 스타일에서 즉시 전환됩니다. macOS의 **동작 줄이기**를 켜면 스위치가 비활성화되고 저장한 선택은 유지됩니다.
 
 ### 색상 모드
 
@@ -111,7 +125,7 @@ MacDockDots는 Apple 공증을 받지 않아 macOS가 처음 실행할 때 개�
 
 ### 스타일과 크기
 
-**디자인**에서 기본, 클래식, 미니멀, 네온, 링, 다이아몬드 중 하나를 고르고 테두리를 켜거나 끌 수 있습니다. **세부 조절**에서 바꾼 값은 Dock에 바로 적용되고 자동 저장됩니다.
+**디자인**에서 테두리를 켜거나 끌 수 있습니다. **세부 조절**에서 바꾼 값은 Dock에 바로 적용되고 자동 저장됩니다.
 
 | 조절 항목 | 사용 방법 |
 | --- | --- |
@@ -214,7 +228,14 @@ Choose **MacDockDots → Check Permissions…** in the menu bar to reopen the gu
 | <img src="docs/dock-access.en.png" alt="Dock access settings and example MacDockDots switch" width="310"> | <img src="docs/screen-recording.en.png" alt="Screen Recording setup" width="310"> |
 | Look for **Accessibility** or **System & App Protection Overrides**, depending on your macOS version. | Enable screen access under **Screen & System Audio Recording**. Audio-only access can’t measure brightness. |
 
-If MacDockDots is missing, choose **App Missing? → Copy MacDockDots Path** in the guide. Click **+** in System Settings, press **⇧⌘G** in the file picker, paste the path and press Return. Confirm it points to the running copy of MacDockDots and add it.
+**If MacDockDots is missing from the list**, add it under the permission you’re setting up.
+
+- **Dock access** — Click **+** below the list. If a menu opens, select MacDockDots under recent requests. If it’s still missing, choose **+ → Choose App…**. In the file picker, select MacDockDots from **Applications**.
+- **Screen Recording** — Use the upper **+** under **Screen & System Audio Recording** to add MacDockDots. The lower **+** grants access to system audio only.
+
+If you have several copies, choose **Help → Show App in Finder** in the guide to locate the running copy. To select it by path, choose **App Missing? → Copy MacDockDots Path**, press **⇧⌘G** in the file picker, paste the path and press Return.
+
+If the guide doesn’t advance after you grant access, choose **Help → Relaunch App**. If you’re still stuck, see [Repair a stale permission](#repair-a-stale-permission).
 
 </details>
 
@@ -226,12 +247,7 @@ If MacDockDots is missing, choose **App Missing? → Copy MacDockDots Path** in 
 
 Your display settings carry over. **If the dots and bar look right, you’re all set.** Once you finish setup, restarting your Mac won’t reopen the permissions guide.
 
-If the app’s signing method changes, macOS may ask you to grant access again. If you see a warning triangle in the menu bar, choose **MacDockDots → Check Permissions…**. If a permissions notice appears after an update, choose one of the following options.
-
-- **Set Up Permissions** opens the guide for your color mode.
-- **Later** closes the notice. You can resume setup from the menu bar at any time.
-
-The indicators return and the warning clears when you restore access. If you already granted access but the dots are missing, see [Repair a stale permission](#repair-a-stale-permission).
+If you see a warning triangle in the menu bar, choose **MacDockDots → Check Permissions…** to review the permissions for your color mode. The indicators return and the warning clears when you restore access. If you already granted access but the dots are missing, see [Repair a stale permission](#repair-a-stale-permission).
 
 ### Check for updates and enable automatic installation
 
@@ -262,9 +278,18 @@ Open **MacDockDots → Indicator Settings…** in the menu bar. Click an icon in
 
 ### Animated app switching
 
-With **Standard** selected, click another app in the Dock or press ⌘Tab. The previous bar shrinks toward its center as the new dot expands in both directions. Shape, color and opacity change together over 0.16 seconds.
+Choose a style in **Design** and click different icons in the preview. You’ll see the same 0.16-second transition when you click a Dock icon or switch apps with ⌘Tab.
 
-**Design → Animate App Switching** is on by default. Click different icons in the preview to try it. Turn the switch off for instant changes. Other styles and the macOS **Reduce Motion** setting disable the switch without changing your saved preference.
+| Style | What happens when you switch apps |
+| --- | --- |
+| Standard | The previous bar shrinks to a dot as the new dot expands into a bar. |
+| Classic | The previous dot shrinks slightly and the new dot grows. Both return to their original size. |
+| Minimal | The previous line gets shorter and thinner as the new one grows longer and thicker. |
+| Neon | The previous glow dims as light briefly spreads around the new dot. |
+| Ring | The center dot disappears from the previous ring and grows into view in the new one. |
+| Diamond | The previous diamond becomes an outline as the new one fills in. |
+
+**Design → Animate App Switching** is on by default. Turn it off for instant changes in all styles. Enabling **Reduce Motion** in macOS disables the switch without changing your saved preference.
 
 ### Color modes
 
@@ -273,7 +298,7 @@ With **Standard** selected, click another app in the Dock or press ⌘Tab. The p
 
 ### Styles and sizes
 
-Under **Design**, choose Standard, Classic, Minimal, Neon, Ring or Diamond and toggle the border. Changes under **Adjustments** apply to your Dock immediately and save automatically.
+Toggle the border under **Design**. Changes under **Adjustments** apply to your Dock immediately and save automatically.
 
 | Setting | How to use it |
 | --- | --- |

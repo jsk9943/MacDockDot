@@ -111,7 +111,7 @@ final class Overlay {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
     private let root = CALayer()
-    private var layers: [(mask: CALayer, dot: CAShapeLayer)] = []
+    private var layers: [(mask: CALayer, indicator: IndicatorLayer)] = []
 
     init() {
         let view = NSView()
@@ -134,27 +134,23 @@ final class Overlay {
         for layer in layers { layer.mask.contents = nil }
     }
 
-    private func makeLayers() -> (mask: CALayer, dot: CAShapeLayer) {
+    private func makeLayers() -> (mask: CALayer, indicator: IndicatorLayer) {
         let mask = CALayer()
-        let dot = CAShapeLayer()
-        dot.fillRule = .evenOdd
-        dot.lineJoin = .round
-        dot.shadowOffset = .zero
-        dot.shadowRadius = 1.5
+        let indicator = IndicatorLayer()
         root.addSublayer(mask)
-        root.addSublayer(dot)
-        return (mask, dot)
+        root.addSublayer(indicator.shape)
+        return (mask, indicator)
     }
 
     func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
-              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?, focusChanged: Bool,
+              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?,
               projection: DockProjection?, bridgeJump: Bool) {
         guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
               apps.count == row.icons.count else { return }
         let frame = row.panelFrame(primaryHeight: primary.frame.height)
         let changedScreen = panel.frame != frame
         if changedScreen {
-            for layer in layers { layer.dot.removeAnimation(forKey: "position") }
+            for layer in layers { layer.indicator.shape.removeAnimation(forKey: "position") }
             panel.setFrame(frame, display: false)
         }
         let inset = options.inset(from: native)
@@ -169,7 +165,7 @@ final class Overlay {
             let keep = Set(previous.compactMap { $0 })
             for i in old.indices where !keep.contains(i) {
                 old[i].mask.removeFromSuperlayer()
-                old[i].dot.removeFromSuperlayer()
+                old[i].indicator.shape.removeFromSuperlayer()
             }
             layers = previous.map { index in
                 if let index, old.indices.contains(index) { return old[index] }
@@ -178,7 +174,7 @@ final class Overlay {
         }
         while layers.count > apps.count {
             let old = layers.removeLast()
-            old.dot.removeFromSuperlayer()
+            old.indicator.shape.removeFromSuperlayer()
             old.mask.removeFromSuperlayer()
         }
         while layers.count < apps.count { layers.append(makeLayers()) }
@@ -188,7 +184,8 @@ final class Overlay {
             options.animatesFocus(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let horizontal = row.edge == .bottom
         for i in layers.indices {
-            let (mask, dot) = layers[i]
+            let (mask, indicator) = layers[i]
+            let dot = indicator.shape
             let icon = row.icons[i]
             // The native-dot cover and the custom mark must move together.
             let offset = projection?.offset(for: icon, at: i) ?? 0
@@ -222,54 +219,96 @@ final class Overlay {
                 mask.bounds = CGRect(x: 0, y: 0, width: Appearance.patchSize, height: Appearance.patchSize)
                 mask.contentsScale = scale
                 mask.contents = appearance.patches[i]
-                style.apply(to: dot, scale: scale, focusChanged: focusChanged, motionEnabled: motionEnabled)
+                indicator.apply(style, scale: scale, motionEnabled: motionEnabled)
             }
         }
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 }
 
-extension Mark {
-    // Animate the path and its bounds together so the center stays under the icon.
-    // Reversing mid-transition starts from the shape currently on screen.
-    func apply(to dot: CAShapeLayer, scale: CGFloat, focusChanged: Bool, motionEnabled: Bool) {
-        let bounds = CGRect(origin: .zero, size: size)
-        let path = self.path
-        let fill = color.cgColor
-        let stroke = border?.cgColor
-        if motionEnabled && focusChanged && !dot.bounds.isEmpty && dot.bounds != bounds {
-            let source = dot.presentation() ?? dot
-            func change(_ key: String, _ from: Any, _ to: Any) -> CABasicAnimation {
+// Each icon keeps its own role across Dock reordering. A role change can be
+// visible even when both roles have identical bounds and colors.
+final class IndicatorLayer {
+    let shape = CAShapeLayer()
+    private var style: IndicatorStyle?
+    private var active = false
+
+    init() {
+        shape.fillRule = .evenOdd
+        shape.lineJoin = .round
+        shape.shadowOffset = .zero
+        shape.shadowRadius = 1.5
+    }
+
+    // Call with implicit layer actions disabled, both in the Dock and the preview.
+    func apply(_ mark: Mark, scale: CGFloat, motionEnabled: Bool) {
+        let sameStyle = style == mark.style
+        let transition = motionEnabled && sameStyle && active != mark.active
+        let bounds = CGRect(origin: .zero, size: mark.size)
+        let path = mark.path
+        let fill = mark.color.cgColor
+        let stroke = mark.border?.cgColor
+        let width = mark.lineWidth(scale: scale)
+
+        if transition {
+            // Reversals start at the current presentation, not the previous target.
+            let source = shape.presentation() ?? shape
+            var changes = [CAAnimation]()
+            func change(_ key: String, _ from: Any, _ to: Any) {
                 let animation = CABasicAnimation(keyPath: key)
                 animation.fromValue = from
                 animation.toValue = to
                 animation.duration = DotOptions.transitionDuration
-                return animation
+                animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.65, 0.32, 1)
+                changes.append(animation)
             }
-            var changes = [
-                change("bounds", source.bounds, bounds),
-                change("path", source.path ?? path, path),
-                change("fillColor", source.fillColor ?? fill, fill),
-                change("opacity", source.opacity, Float(opacity))
-            ]
-            if let stroke { changes.append(change("strokeColor", source.strokeColor ?? stroke, stroke)) }
+            func pulse(_ key: String, from: CGFloat, peak: CGFloat, end: CGFloat) {
+                let animation = CAKeyframeAnimation(keyPath: key)
+                animation.values = [from, peak, end]
+                animation.keyTimes = [0, 0.38, 1]
+                animation.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+                animation.duration = DotOptions.transitionDuration
+                changes.append(animation)
+            }
+
+            switch mark.style {
+            case .standard, .minimal:
+                // Change path and bounds together so the center stays under the icon.
+                change("bounds", source.bounds, bounds)
+                change("path", source.path ?? path, path)
+                if source.lineWidth != width { change("lineWidth", source.lineWidth, width) }
+            case .classic:
+                pulse("transform.scale", from: source.transform.m11, peak: mark.active ? 1.2 : 0.8, end: 1)
+            case .neon:
+                change("shadowColor", source.shadowColor ?? fill, fill)
+                pulse("shadowRadius", from: source.shadowRadius, peak: mark.active ? 3.5 : 0.5, end: 1.5)
+                pulse("shadowOpacity", from: CGFloat(source.shadowOpacity), peak: mark.active ? 1 : 0.3, end: 0.9)
+            case .ring, .diamond:
+                let start = mark.path(active: active, forAnimation: true)
+                let current = source.path == shape.path ? start : source.path ?? start
+                change("path", current, mark.path(active: mark.active, forAnimation: true))
+            }
+            change("fillColor", source.fillColor ?? fill, fill)
+            change("opacity", source.opacity, Float(mark.opacity))
+            if let stroke { change("strokeColor", source.strokeColor ?? stroke, stroke) }
             let group = CAAnimationGroup()
             group.animations = changes
             group.duration = DotOptions.transitionDuration
-            group.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.65, 0.32, 1)
-            dot.add(group, forKey: "focus")
-        } else if !motionEnabled || dot.bounds != bounds {
-            dot.removeAnimation(forKey: "focus")
+            shape.add(group, forKey: "focus")
+        } else if !motionEnabled || !sameStyle || shape.bounds != bounds {
+            shape.removeAnimation(forKey: "focus")
         }
-        dot.bounds = bounds
-        dot.path = path
-        dot.fillColor = fill
-        dot.opacity = Float(opacity)
-        dot.strokeColor = stroke
-        dot.lineWidth = lineWidth(scale: scale)
-        dot.shadowColor = glow ? fill : nil
-        dot.shadowOpacity = glow ? 0.9 : 0
-        dot.shadowPath = glow ? path : nil
-        dot.contentsScale = scale
+        style = mark.style
+        active = mark.active
+        shape.bounds = bounds
+        shape.path = path
+        shape.fillColor = fill
+        shape.opacity = Float(mark.opacity)
+        shape.strokeColor = stroke
+        shape.lineWidth = width
+        shape.shadowColor = mark.glow ? fill : nil
+        shape.shadowOpacity = mark.glow ? 0.9 : 0
+        shape.shadowPath = mark.glow ? path : nil
+        shape.contentsScale = scale
     }
 }
