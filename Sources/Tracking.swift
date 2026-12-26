@@ -52,6 +52,13 @@ struct DockMotion {
         now < pointerUntil || (now < deadline && (now < earliestStop || now - lastChange < 0.12))
     }
 
+    func idleInterval(at now: Double, policy: TrackingPolicy) -> Double {
+        let elapsed = now - lastChange
+        if elapsed >= 60 { return policy.idleInterval * 4 }
+        if elapsed >= 15 { return policy.idleInterval * 2 }
+        return policy.idleInterval
+    }
+
     mutating func finish() {
         deadline = 0
         pointerUntil = 0
@@ -87,20 +94,13 @@ extension Appearance {
     // Keep the pre-existing background patches until the next stable capture.
     // An inserted icon must not inherit the following app's patch.
     func remapped(_ indices: [Int?]) -> Appearance {
-        Appearance(ink: ink, patches: indices.map { index in
-            guard let index, patches.indices.contains(index) else { return nil }
-            return patches[index]
-        })
-    }
-}
-
-extension Focus {
-    static func previousIndices(from old: [Focus], to new: [Focus]) -> [Int?] {
-        var used = Set<Int>()
-        return new.map { app in
-            guard let index = app.index(in: old), used.insert(index).inserted else { return nil }
-            return index
+        func remap<T>(_ old: [T?]) -> [T?] {
+            indices.map { index in
+                guard let index, old.indices.contains(index) else { return nil }
+                return old[index]
+            }
         }
+        return Appearance(ink: ink, iconInks: remap(iconInks), patches: remap(patches))
     }
 }
 
@@ -151,5 +151,51 @@ struct DockProjection {
         guard abs(delta) >= 0.5, abs(delta) < size / 2 else { return 0 }
         let limit = min(5, size / 8)
         return max(-limit, min(limit, delta * factor))
+    }
+}
+
+struct SampleSchedule {
+    private var lastAttempt = -Double.infinity
+    private var retryAt = -Double.infinity
+    private var retryDelay = 1.0
+    private var reference: [Double]?
+    private var stableCount = 0
+
+    var firstAttempt: Bool { lastAttempt == -.infinity }
+
+    mutating func invalidateBrightness() {
+        reference = nil
+        stableCount = 0
+    }
+
+    func ready(at now: Double, policy: TrackingPolicy) -> Bool {
+        guard now >= retryAt else { return false }
+        // Geometry changes must not bypass either the minimum or failure delay.
+        let elapsed = now - lastAttempt
+        if reference == nil { return elapsed >= 0.6 }
+        if stableCount >= 6 { return elapsed >= policy.sampleInterval * 4 }
+        if stableCount >= 3 { return elapsed >= policy.sampleInterval * 2 }
+        return elapsed >= policy.sampleInterval
+    }
+
+    mutating func started(at now: Double) { lastAttempt = now }
+
+    mutating func failed(at now: Double) {
+        invalidateBrightness()
+        retryAt = now + retryDelay
+        retryDelay = min(30, retryDelay * 2)
+    }
+
+    mutating func succeeded(_ brightness: [Double]) {
+        retryDelay = 1
+        retryAt = -.infinity
+        // Compare every icon against a fixed reference so gradual changes count.
+        if let reference, reference.count == brightness.count,
+           zip(reference, brightness).allSatisfy({ abs($0 - $1) < 0.01 }) {
+            stableCount = min(stableCount + 1, 6)
+        } else {
+            reference = brightness
+            stableCount = 0
+        }
     }
 }

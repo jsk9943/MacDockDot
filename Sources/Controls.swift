@@ -19,6 +19,7 @@ final class Controls: NSObject {
     var needsRefresh: Bool { preferencesPanel?.isVisible == true || panel?.isVisible == true }
     private(set) var paused = false
     var changed: () -> Void = {}
+    var dockReady: () -> Void = {}
 
     override init() {
         super.init()
@@ -75,17 +76,23 @@ final class Controls: NSObject {
         status.title = next.title
     }
 
+    private func makePanel(_ title: String, content: some View, nonactivating: Bool = false) -> NSPanel {
+        let host = NSHostingView(rootView: content)
+        var style: NSWindow.StyleMask = [.titled, .closable]
+        if nonactivating { style.insert(.nonactivatingPanel) }
+        let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                             styleMask: style, backing: .buffered, defer: false)
+        window.title = title
+        window.contentView = host
+        window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.center()
+        return window
+    }
+
     @objc private func showAbout() {
         if aboutPanel == nil {
-            let host = NSHostingView(rootView: AboutView(updates: model.updates))
-            let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = L("MacDockDots 정보")
-            window.contentView = host
-            window.isReleasedWhenClosed = false
-            window.hidesOnDeactivate = false
-            window.center()
-            aboutPanel = window
+            aboutPanel = makePanel(L("MacDockDots 정보"), content: AboutView(updates: model.updates))
         }
         NSApp.activate(ignoringOtherApps: true)
         aboutPanel?.makeKeyAndOrderFront(nil)
@@ -100,15 +107,7 @@ final class Controls: NSObject {
     @objc func showPreferences() {
         model.refreshLogin()
         if preferencesPanel == nil {
-            let host = NSHostingView(rootView: SettingsView(model: model))
-            let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                                 styleMask: [.titled, .closable, .nonactivatingPanel],
-                                 backing: .buffered, defer: false)
-            window.title = L("MacDockDots 설정")
-            window.contentView = host
-            window.isReleasedWhenClosed = false
-            window.hidesOnDeactivate = false
-            window.center()
+            let window = makePanel(L("MacDockDots 설정"), content: SettingsView(model: model), nonactivating: true)
             model.colors.attach(to: window)
             preferencesPanel = window
         }
@@ -167,19 +166,11 @@ final class Controls: NSObject {
 
     @objc private func showMaintenance() {
         if maintenancePanel == nil {
-            let host = NSHostingView(rootView: MaintenanceView(
+            maintenancePanel = makePanel(L("MacDockDots 관리"), content: MaintenanceView(
                 reinstall: { [weak self] in self?.prepareUpdate() },
                 repair: { [weak self] in self?.offerRepair() },
                 remove: { [weak self] in self?.prepareRemoval() }
             ))
-            let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = L("MacDockDots 관리")
-            window.contentView = host
-            window.isReleasedWhenClosed = false
-            window.hidesOnDeactivate = false
-            window.center()
-            maintenancePanel = window
         }
         NSApp.activate(ignoringOtherApps: true)
         maintenancePanel?.makeKeyAndOrderFront(nil)
@@ -198,6 +189,7 @@ final class Controls: NSObject {
                       L("MacDockDots의 로그인 항목, 표시 설정, 재설치 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 파일은 Finder에서 직접 휴지통으로 옮겨 주세요."),
                       action: L("초기화 후 종료")) else { return }
         do {
+            model.flushOptions()
             try ReinstallSettings.current.prepareRemoval(login: .main)
             revealApp()
             NSApp.terminate(nil)
@@ -230,6 +222,7 @@ final class Controls: NSObject {
             guard let self, !Task.isCancelled else { return }
             self.probe = nil
             self.dockState = result
+            if result == .ready { self.dockReady() }
         }
         return dockState
     }
@@ -275,7 +268,7 @@ final class Controls: NSObject {
 
     @objc func showSetup() {
         if panel == nil {
-            let host = NSHostingView(rootView: PermissionGuideView(
+            panel = makePanel(L("MacDockDots 권한 안내"), content: PermissionGuideView(
                 guide: guide,
                 selectMode: { [weak self] in self?.model.options.mode = $0 },
                 open: { [weak self] in self?.openSettings($0) },
@@ -284,13 +277,6 @@ final class Controls: NSObject {
                 repair: { [weak self] in self?.offerRepair() },
                 close: { [weak self] in self?.panel?.close() }
             ))
-            let window = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = L("MacDockDots 권한 안내")
-            window.isReleasedWhenClosed = false
-            window.hidesOnDeactivate = false
-            window.contentView = host
-            panel = window
         }
         guard let panel else { return }
         guide.stop(panel)
@@ -324,6 +310,7 @@ final class Controls: NSObject {
     }
 
     @objc private func relaunch() {
+        model.flushOptions()
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { app, _ in

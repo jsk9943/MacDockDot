@@ -86,7 +86,7 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 
 ### 색상 모드
 
-- **자동 대비**가 기본값입니다. 실행 중인 앱의 표시 위치에서 측정한 밝기의 중앙값에 따라 흰색 또는 검은색을 사용합니다. 활성 앱만 **직접 선택**이나 **macOS 강조색**으로 바꿀 수 있습니다.
+- **자동 대비**가 기본값입니다. **디자인 → 대비 기준**에서 **Dock 전체**(기본값)를 선택하면 실행 중인 앱의 표시 위치에서 측정한 밝기의 중앙값으로 흰색 또는 검은색을 정합니다. **아이콘별**을 선택하면 같은 화면에서 각 아이콘 주변의 밝기에 따라 색상을 따로 정합니다. 활성 앱만 **직접 선택**이나 **macOS 강조색**으로 바꿀 수 있습니다.
 - **수동 색상**에서는 활성 앱과 백그라운드 앱의 색상을 각각 고릅니다. 활성 앱은 macOS 강조색을 쓸 수도 있습니다. 화면 기록 권한을 요청하거나 화면을 캡처하지 않습니다. 이미 허용한 권한은 macOS에 남아 있으므로 원하면 시스템 설정에서 해제하세요.
 - **색상 변경…**을 누르면 설정창 앞에서 macOS 색상 선택기가 열립니다. 활성 앱은 **직접 선택**으로 설정해야 이 버튼이 보입니다. 창 제목에서 현재 변경 중인 대상을 확인할 수 있습니다.
 - **수동 색상에서 점이 겹치면** 시스템 설정 → 데스크탑 및 Dock에서 열려 있는 앱의 표시기를 끄세요. 수동 모드에서는 macOS 기본 점을 가리지 않습니다. 앱이 Dock 설정을 변경하지 않으므로 나중에 기본 점이 필요하면 직접 다시 켜세요.
@@ -182,7 +182,8 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 - Dock 확대 효과에 맞추기 위해 마우스 이동 이벤트로 포인터가 Dock 근처인지 확인합니다. 클릭이나 키 입력은 수집하지 않습니다. 이전 위치 조회가 끝나기 전에는 다음 요청을 쌓지 않습니다.
 - Dock 확대가 켜져 있고 마우스가 Dock을 따라 빠르게 움직이면 가까운 아이콘의 실제 이동 속도로 다음 화면에 표시될 위치를 예측합니다. 보정 범위는 최대 한 프레임(16.7ms 이내), 5pt입니다. 멈추거나 방향을 바꾸면 실제 좌표로 돌아갑니다. 앱 실행·종료 처리 중이거나 macOS의 동작 줄이기가 켜져 있으면 예측을 사용하지 않습니다.
 - 기본 추적 목표는 초당 60회입니다. 저전력 모드, 메모리 8GB 이하, 활성 CPU 코어 6개 이하, 높은 발열 또는 반복되는 위치 조회 지연이 감지되면 예측을 끄고 초당 30회를 목표로 합니다. [성능 비교 및 재현 방법](Tests/Performance/README.md)을 참고하세요.
-- 자동 대비 모드에서 일반 대기 중 배경 밝기 측정 간격은 약 3초이며 절전 상태에서는 약 5초입니다. 이동 중에는 기존 색상을 유지하고 정지 후 다시 측정합니다. Dock이 숨겨지면 측정을 멈추고 화면이 꺼지면 주기적인 확인도 중단합니다.
+- 앱 실행·종료 알림으로 실행 목록을 갱신하고 60초마다 전체 목록을 확인합니다. 아이콘 위치가 그대로면 대기 중 위치 조회 간격을 15초 후 두 배, 60초 후 네 배로 늘립니다. Dock이 다른 화면으로 이동하면 새로 읽은 좌표를 바로 사용합니다.
+- 자동 대비는 대기 중 약 3초(절전 시 5초)마다 밝기를 측정합니다. 모든 아이콘 주변의 밝기가 계속 일정하면 측정 간격을 최대 12초(절전 시 20초)까지 늘립니다. 캡처에 실패하면 1초부터 최대 30초까지 재시도 간격을 늘립니다. 이동 중에는 기존 색상을 유지하고 정지 후 다시 측정합니다. Dock이 숨겨지면 측정을 멈추고 화면이 꺼지면 주기적인 확인도 중단합니다.
 - 화면 기록 권한은 화면 전체를 볼 수 있는 권한입니다. 이 앱은 자동 대비 모드에서만 Dock 가장자리의 실행 아이콘 구간에서 두께 22pt의 영역만 캡처합니다. 배경 측정은 위치 추적과 따로 수행합니다. 화면 이미지는 디스크에 저장하거나 전송하지 않으며 오디오를 수집하지 않습니다.
 - 자동 대비 모드에서 기본 인디케이터가 켜져 있으면 원래 점 양옆의 색을 줄마다 읽어 배경을 복원합니다. 움직이는 배경이나 복잡한 무늬에서는 일부 흔적이 남을 수 있습니다. 기본 표시를 꺼 둔 경우에는 복원 처리를 건너뜁니다.
 
@@ -282,7 +283,7 @@ Changes apply to the Dock immediately and are saved automatically.
 
 ### Color modes
 
-- **Auto Contrast** is the default. It chooses black or white from the median brightness at the indicator positions. You can override the active app with **Custom** or **macOS Accent**.
+- **Auto Contrast** is the default. Under **Design → Contrast Scope**, **Entire Dock** (default) chooses black or white from the median brightness at the indicator positions. **Per Icon** uses the brightness near each icon from the same capture. You can override the active app with **Custom** or **macOS Accent**.
 - **Manual Colors** lets you choose separate active and background colors, including the macOS accent for the active app. It skips screen capture and never requests Screen Recording. Revoke any earlier grant in System Settings if you wish.
 - Click **Change Color…** to open the macOS color panel in front of settings. Choose **Custom** first for the active app. The panel title identifies the color being edited.
 - **If dots overlap in Manual Colors**, turn off **Show indicators for open applications** in **System Settings → Desktop & Dock**. Manual Colors leaves the built-in dots visible. MacDockDots leaves your Dock settings unchanged, so turn this option back on yourself if needed.
@@ -378,7 +379,8 @@ A rebuilt, locally signed app may require renewed approval. Your settings and ot
 - Pointer movement indicates when the cursor approaches a magnified Dock. The app collects no clicks or keystrokes and avoids queuing overlapping position requests.
 - For fast motion along a magnified Dock, measured icon velocity predicts positions up to one frame (16.7 ms) and 5 pt ahead. Prediction stops on pauses and reversals. It is disabled during launches and quits and with Reduce Motion enabled.
 - The default target is 60 updates per second. Low Power Mode, 8 GB of memory or less, six or fewer active CPU cores, high thermal pressure or repeated slow reads disable prediction and lower the target to 30. See the [performance tests](Tests/Performance/README.md).
-- Auto Contrast samples brightness about every three seconds while idle, or five seconds under constraints. Colors stay stable during motion. Sampling stops when the Dock hides, and periodic checks stop when the screen sleeps.
+- Launch and quit notifications update the running app list. The app checks the full list every 60 seconds. When icon positions stay fixed, the idle polling interval doubles after 15 seconds and quadruples after 60 seconds. When the Dock moves between displays, the app uses the new coordinates immediately.
+- Auto Contrast samples brightness about every three seconds while idle, or five seconds under constraints. When brightness stays steady at every icon, the interval grows to 12 or 20 seconds respectively. Failed captures retry after one second with increasing delays up to 30 seconds. Colors stay stable during motion. Sampling stops when the Dock hides, and periodic checks stop when the screen sleeps.
 - Screen Recording permits full-screen access. Auto Contrast captures only a strip 22 pt deep spanning running icons along the Dock edge, independently of position tracking. Images are never saved or sent. No audio is collected.
 - With built-in dots enabled, Auto Contrast reconstructs the background from pixels on either side of each dot. Animated or complex backgrounds may leave traces. This step is skipped when built-in indicators are disabled.
 

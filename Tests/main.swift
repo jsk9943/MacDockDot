@@ -53,6 +53,9 @@ for edge in [Edge.bottom, .left, .right] {
     for scale in 1...2 {
         for depth: CGFloat in [5, 8, 11.5, 14] {
             let samples = render(row, scale: scale, radius: 2, depth: depth)
+            let values = samples.brightness(row: row, inset: depth)
+            let local = samples.appearance(row: row, native: depth, brightness: values, previous: nil, coverNative: false)
+            check(local.iconInks == [.white, .black], "independent contrast on each edge and scale")
             let inset = samples.nativeInset(for: row) ?? -100
             check(abs(inset - depth) <= 1, "automatic position \(edge) \(scale) \(depth) -> \(inset)")
             let overlay = render(row, scale: scale, radius: 10.5, depth: depth)
@@ -151,9 +154,16 @@ let enlarged = DockRow(screen: screen, edge: .bottom, icons: [
 check(normal.panelFrame(primaryHeight: 900) == enlarged.panelFrame(primaryHeight: 900), "fixed overlay on zoom")
 check(normal.strip != enlarged.strip, "only capture varies")
 let samples = render(normal, scale: 2, radius: 2, depth: 8)
-let colors = samples.appearance(row: normal, native: 8, inset: 14.5, previous: nil, coverNative: true)
+let brightness = samples.brightness(row: normal, inset: 14.5)
+let colors = samples.appearance(row: normal, native: 8, brightness: brightness, previous: nil, coverNative: true)
 check(colors.ink == .black && colors.patches.count == 2, "one ink for opposite backgrounds")
-let disabled = samples.appearance(row: normal, native: 8, inset: 14.5, previous: nil, coverNative: false)
+check(colors.ink(at: 0, perIcon: false) == .black && colors.ink(at: 0, perIcon: true) == .white &&
+      colors.ink(at: 1, perIcon: true) == .black, "switch scope from the same capture")
+let borderline = samples.appearance(row: normal, native: 8, brightness: [0.18, 0.18],
+                                    previous: colors, coverNative: false)
+check(borderline.iconInks == [.white, .black] && borderline.ink == .black, "independent hysteresis")
+check(Appearance.manual(count: 2).patches.allSatisfy { $0 == nil }, "manual mode has no pixels")
+let disabled = samples.appearance(row: normal, native: 8, brightness: brightness, previous: nil, coverNative: false)
 check(disabled.patches.allSatisfy { $0 == nil }, "no mask when native indicators are disabled")
 for ink in [Ink.black, .white] {
     let defaults = DotOptions()
@@ -204,6 +214,32 @@ for edge in [Edge.bottom, .left, .right] {
 let suite = "MacDockDots.Test." + UUID().uuidString
 let prefs = UserDefaults(suiteName: suite)!
 check(DotOptions.load(from: prefs) == DotOptions(), "default values")
+MainActor.assumeIsolated {
+    let writer = OptionWriter(prefs)
+    var displayed = DotOptions()
+    for value in 10...90 {
+        let old = displayed
+        displayed.contrast = value
+        writer.update(displayed, from: old)
+    }
+    check(prefs.object(forKey: "dotContrast") == nil, "slider writes are deferred")
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4))
+    check(prefs.integer(forKey: "dotContrast") == 90 && prefs.object(forKey: "dotOffset") == nil,
+          "persist final slider value only")
+    let old = displayed
+    displayed.offset = 3
+    writer.update(displayed, from: old)
+    displayed.perIconContrast = true
+    writer.update(displayed, from: old)
+    check(DotOptions.load(from: prefs) == displayed, "discrete choice flushes all pending changes")
+    displayed.diameter = 9
+    writer.update(displayed, from: writer.saved)
+    writer.flush(displayed)
+    check(DotOptions.load(from: prefs) == displayed, "flush before quit")
+    DotOptions.clear(prefs)
+    writer.flush(displayed)
+    check(DotOptions.load(from: prefs) == DotOptions(), "termination after removal cannot restore settings")
+}
 prefs.set(-3, forKey: "dotOffset")
 check(DotOptions.load(from: prefs).offset == -3, "migrate 1.0")
 options.offset = 3.5
@@ -307,12 +343,12 @@ let old = try JSONDecoder().decode(DotOptions.self, from: legacy)
 check(old == DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false), "1.4 backup defaults")
 let custom = DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false,
                         mode: .manual, style: .diamond, activeColor: RGB(0), backgroundColor: RGB(0xFA7127),
-                        activeSource: .accent, showBorder: false, barLength: 20)
+                        activeSource: .accent, showBorder: false, barLength: 20, perIconContrast: true)
 try migration.prepare(custom)
 let savedData = try Data(contentsOf: migration.url)
 let keys = try JSONSerialization.jsonObject(with: savedData) as! [String: Any]
 check(Set(keys.keys) == Set(["contrast", "diameter", "offset", "dimBackground", "mode", "style",
-                              "activeColor", "backgroundColor", "activeSource", "showBorder", "barLength"]), "display preferences only")
+                              "activeColor", "backgroundColor", "activeSource", "showBorder", "barLength", "perIconContrast"]), "display preferences only")
 try migration.restoreIfNeeded(prefs)
 check(DotOptions.load(from: prefs) == custom, "fill all missing display preferences")
 check(!FileManager.default.fileExists(atPath: migration.url.path), "one time migration")
@@ -430,6 +466,9 @@ let expanded = [finder, editor, browser]
 let indices = Focus.previousIndices(from: running, to: expanded)
 check(indices == [0,nil,1], "new icon in the middle keeps neighbors")
 let remapped = colors.remapped(indices)
+check(remapped.iconInks == [.white, nil, .black] && remapped.ink(at: 1, perIcon: true) == colors.ink,
+      "new icon uses shared fallback")
+check(colors.remapped([1,0]).iconInks == [.black,.white], "reordered colors follow identity")
 check(remapped.ink == colors.ink && remapped.patches[0] === colors.patches[0] &&
       remapped.patches[1] == nil && remapped.patches[2] === colors.patches[1], "reuse only known patches")
 check(Focus.previousIndices(from: expanded, to: running) == [0,2], "reuse on quit")
@@ -449,6 +488,33 @@ for limited in [policy(true), policy(false,.serious), policy(false,.critical),
     check(limited.fps == 30 && limited.sampleInterval == 5 && limited.idleInterval > policy().idleInterval,
           "save power on thermal, power, hardware or latency constraints")
 }
+var idle = DockMotion()
+idle.moved(at: 10)
+check(idle.idleInterval(at: 24, policy: policy()) == 1 && idle.idleInterval(at: 25, policy: policy()) == 2 &&
+      idle.idleInterval(at: 70, policy: policy()) == 4 && idle.idleInterval(at: 70, policy: policy(true)) == 6,
+      "bounded idle backoff")
+idle.appEvent(at: 71)
+check(idle.idleInterval(at: 71, policy: policy()) == 1, "event ends idle backoff")
+var cadence = SampleSchedule()
+check(cadence.ready(at: 0, policy: policy()), "first capture immediate")
+cadence.started(at: 0)
+cadence.invalidateBrightness()
+check(!cadence.ready(at: 0.5, policy: policy()), "movement respects minimum capture delay")
+for _ in 0...6 { cadence.succeeded([0.1, 0.5]) }
+check(!cadence.ready(at: 11, policy: policy()) && cadence.ready(at: 12, policy: policy()), "stable sample interval")
+check(!cadence.ready(at: 19, policy: policy(true)) && cadence.ready(at: 20, policy: policy(true)), "low power interval")
+cadence.succeeded([0.5, 0.1])
+check(cadence.ready(at: 3, policy: policy()), "unchanged median does not hide local change")
+for retry in [1,2,4,8,16,30,30] {
+    cadence.failed(at: 100)
+    cadence.invalidateBrightness()
+    let due = Double(100 + retry)
+    check(!cadence.ready(at: due - 0.1, policy: policy()) && cadence.ready(at: due, policy: policy()),
+          "failure backoff survives motion")
+}
+cadence.succeeded([0.2])
+cadence.failed(at: 150)
+check(cadence.ready(at: 151, policy: policy()), "success resets backoff")
 var budget = ReadBudget()
 budget.record(seconds: 0.02, at: 1)
 budget.record(seconds: 0.02, at: 1.02)

@@ -100,6 +100,10 @@
 "시스템 설정 → 개인정보 보호 및 보안 → %@" = "System Settings → Privacy & Security → %@";
 "색상 모드" = "Color Mode";
 "자동 대비" = "Auto Contrast";
+"대비 기준" = "Contrast Scope";
+"Dock 전체" = "Entire Dock";
+"아이콘별" = "Per Icon";
+"각 아이콘 주변의 배경 밝기에 맞춰 자동 대비 색상을 따로 정합니다." = "Auto Contrast uses the background brightness near each icon.";
 "수동 색상 · 화면 기록 없이" = "Manual · No Screen Recording";
 "Dock 접근" = "Dock Access";
 "화면 기록 불필요" = "No recording needed";

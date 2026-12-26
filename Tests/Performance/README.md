@@ -1,4 +1,33 @@
-# MacDockDots 1.4.2 예측 보정 성능 비교
+# MacDockDots 성능 비교
+
+## 1.5.2 대기 상태와 모니터 전환
+
+1.5.1(`a99b68f`)과 1.5.2(빌드 15)에 같은 아이콘 20개와 고정된 배경을 제공했습니다. 초기 1.2초를 제외하고 75초 동안 호출 횟수를 집계했습니다. 타이머 실행 시점에 따라 횟수는 조금씩 달라질 수 있습니다.
+
+| 버전 | 타이머 호출 | 위치 조회 | 밝기 분석 |
+|---|---:|---:|---:|
+| 1.5.1 | 150 | 58 | 22 |
+| 1.5.2 | 150 | 32 | 9 |
+
+이 테스트에서는 macOS 손쉬운 사용 API와 화면 캡처를 합성 입력으로 대체합니다. 실제 Dock이나 WindowServer의 부하, 배터리 소모, 모니터 전환 시 체감 지연은 별도의 실기기 측정이 필요합니다.
+
+```sh
+work=$(mktemp -d)
+git archive a99b68f Sources | tar -xf - -C "$work"
+python3 Tests/Performance/compile.py "$work/Sources" "$work/before"
+python3 Tests/Performance/compile.py Sources "$work/after"
+"$work/before/replay" idle 75
+"$work/after/replay" idle 75
+for mode in display display-manual display-stale; do
+    "$work/after/replay" "$mode" 1
+done
+```
+
+- `display`는 자동 대비에서 새 화면의 좌표를 읽고 다음 대기 조회 전에 표시하는지 검사합니다.
+- `display-manual`은 캡처나 숨김 없이 첫 좌표로 수동 색상 표시를 옮기는지 검사합니다.
+- `display-stale`은 이전 화면의 캡처를 100ms 늦게 반환해 그 결과가 새 화면에 적용되지 않는지 검사합니다.
+
+## 1.4.2 예측 보정 성능 비교
 
 ## 위치 오차
 

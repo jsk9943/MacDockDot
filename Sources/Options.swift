@@ -70,6 +70,7 @@ struct DotOptions: Equatable, Codable {
     var showBorder = true
     // Zero follows the original size-dependent bar length.
     var barLength: Double = 0
+    var perIconContrast = false
 
     static func load(from preferences: UserDefaults = .standard) -> Self {
         var value = Self()
@@ -95,21 +96,25 @@ struct DotOptions: Equatable, Codable {
             value.activeSource = source
         }
         value.showBorder = preferences.object(forKey: "showBorder") as? Bool ?? true
+        value.perIconContrast = preferences.bool(forKey: "perIconContrast")
         let length = preferences.double(forKey: "barLength")
         if barLengths.contains(length) { value.barLength = length }
         return value
     }
 
-    private var values: [String: Any] {
+    private var values: [String: AnyHashable] {
         ["dotContrast": contrast, "dotDiameter": diameter, "dotOffset": offset,
          "dimBackground": dimBackground, "colorMode": mode.rawValue, "indicatorStyle": style.rawValue,
          "activeColor": activeColor.hex, "backgroundColor": backgroundColor.hex,
-         "activeSource": activeSource.rawValue, "showBorder": showBorder, "barLength": barLength]
+         "activeSource": activeSource.rawValue, "showBorder": showBorder, "barLength": barLength,
+         "perIconContrast": perIconContrast]
     }
 
-    func save(to preferences: UserDefaults = .standard, missingOnly: Bool = false) {
-        for (key, value) in values where !missingOnly || preferences.object(forKey: key) == nil {
-            preferences.set(value, forKey: key)
+    func save(to preferences: UserDefaults = .standard, missingOnly: Bool = false, since previous: Self? = nil) {
+        let old = previous?.values
+        for (key, value) in values where old?[key] != value {
+            if missingOnly && preferences.object(forKey: key) != nil { continue }
+            preferences.set(value.base, forKey: key)
         }
     }
 
@@ -157,7 +162,43 @@ extension DotOptions {
         backgroundColor = try values.decodeIfPresent(RGB.self, forKey: .backgroundColor) ?? backgroundColor
         activeSource = try values.decodeIfPresent(ActiveColorSource.self, forKey: .activeSource) ?? activeSource
         showBorder = try values.decodeIfPresent(Bool.self, forKey: .showBorder) ?? showBorder
+        perIconContrast = try values.decodeIfPresent(Bool.self, forKey: .perIconContrast) ?? perIconContrast
         barLength = try values.decodeIfPresent(Double.self, forKey: .barLength) ?? barLength
+    }
+}
+
+// Keep UI updates synchronous. Only coalesce changes from continuous controls.
+@MainActor
+final class OptionWriter {
+    private let preferences: UserDefaults
+    private(set) var saved: DotOptions
+    private var pending: Task<Void, Never>?
+
+    init(_ preferences: UserDefaults) {
+        self.preferences = preferences
+        saved = DotOptions.load(from: preferences)
+    }
+
+    func update(_ options: DotOptions, from old: DotOptions) {
+        var adjusted = old
+        adjusted.contrast = options.contrast
+        adjusted.diameter = options.diameter
+        adjusted.offset = options.offset
+        adjusted.barLength = options.barLength
+        guard adjusted == options else { flush(options); return }
+        pending?.cancel()
+        pending = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            self?.flush(options)
+        }
+    }
+
+    func flush(_ options: DotOptions) {
+        pending?.cancel()
+        pending = nil
+        guard options != saved else { return }
+        options.save(to: preferences, since: saved)
+        saved = options
     }
 }
 
@@ -180,6 +221,28 @@ struct Focus: Equatable {
             guard let name, !name.isEmpty else { return nil }
             return name.precomposedStringWithCanonicalMapping.lowercased()
         })
+    }
+
+    // Resolve exact paths and bundle IDs in one pass when reusing a whole row.
+    // Only unmatched items need the more expensive localized-name fallback.
+    static func previousIndices(from old: [Focus], to new: [Focus]) -> [Int?] {
+        var paths = [String: [Int]](), ids = [String: [Int]]()
+        for (i, app) in old.enumerated() {
+            if let path = app.path, !path.isEmpty { paths[path, default: []].append(i) }
+            if let id = app.bundleID, !id.isEmpty { ids[id, default: []].append(i) }
+        }
+        var used = Set<Int>()
+        return new.map { app in
+            let candidates = app.path.flatMap { paths[$0] } ?? app.bundleID.flatMap { ids[$0] }
+            let index: Int?
+            if let candidates {
+                index = candidates.count == 1 ? candidates.first : nil
+            } else {
+                index = app.index(in: old)
+            }
+            guard let index, used.insert(index).inserted else { return nil }
+            return index
+        }
     }
 
     private func score(_ other: Focus) -> Int {

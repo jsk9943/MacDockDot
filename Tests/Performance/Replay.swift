@@ -6,7 +6,7 @@ final class ReplayControls {
     final class Model {
         #if HAS_MANUAL_MODE
         var changed: (DotOptions) -> Void = { _ in }
-        var options = DotOptions(mode: Replay.scenario == "manual" ? .manual : .automatic) {
+        var options = DotOptions(mode: Replay.manual ? .manual : .automatic) {
             didSet { changed(oldValue) }
         }
         init() { Replay.model = self }
@@ -14,10 +14,12 @@ final class ReplayControls {
         var changed: () -> Void = {}
         let options = DotOptions()
         #endif
+        func flushOptions() {}
         var native: CGFloat = 8
     }
     let model = Model()
     var changed: () -> Void = {}
+    var dockReady: () -> Void = {}
     var paused = false
     var needsRefresh = false
     func showPreferences() {}
@@ -42,7 +44,7 @@ enum Replay {
         #if HAS_MANUAL_MODE
         precondition(model?.options.mode == .automatic, "screen access checked in manual mode")
         #endif
-        return scenario != "manual"
+        return !manual
     }
     #if HAS_MANUAL_MODE
     static weak var model: ReplayControls.Model?
@@ -50,6 +52,12 @@ enum Replay {
     static var captures = 0
     #endif
     static let scenario = CommandLine.arguments[1]
+    static var manual: Bool { scenario == "manual" || scenario == "display-manual" }
+    static var displayTest: Bool { scenario.hasPrefix("display") }
+    static var secondDisplay = false
+    static var secondFrame = false
+    static var secondCaptures = 0
+    static var readsAtSwitch = 0
     static let seconds = Double(CommandLine.arguments[2])!
     static var start = 0.0
     static var offsets = 0
@@ -74,6 +82,16 @@ enum Replay {
     static func captureImage(in rect: CGRect) async throws -> CGImage {
         #if HAS_MANUAL_MODE
         captures += 1
+        if displayTest {
+            if rect.minX < 0 { secondCaptures += 1 }
+            if scenario == "display-stale" && captures == 1 {
+                await MainActor.run {
+                    secondDisplay = true
+                    workspace.post(name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+                }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
         if scenario == "switch" && captures == 1 {
             // Return an old screenshot only after the app has switched modes.
             await MainActor.run { model?.options.mode = .manual }
@@ -96,6 +114,12 @@ enum Replay {
 actor ReplayReader {
     func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String:String], force: Bool, discoveryInterval: Double = 1.2) -> Observation {
         Replay.reads += 1
+        if Replay.displayTest {
+            let screen = screens[Replay.secondDisplay ? 1 : 0]
+            let icon = CGRect(x: screen.minX + 150, y: screen.maxY - 50, width: 48, height: 48)
+            if Replay.secondDisplay, Replay.readsAtSwitch == 0 { Replay.readsAtSwitch = Replay.reads }
+            return .visible(DockRow(screen: screen, edge: edge, icons: [icon]), [Replay.base[0]])
+        }
         if Replay.sweeping {
             let pointer = Replay.pointer.x
             var icons = [CGRect]()
@@ -128,14 +152,22 @@ final class ReplayPanel {
     var isVisible = false
     let backingScaleFactor: CGFloat = 2
     var frame = CGRect.zero
-    func setFrame(_ value: CGRect, display: Bool) { frame = value }
+    func setFrame(_ value: CGRect, display: Bool) {
+        frame = value
+        if Replay.displayTest && value.minX < 0 {
+            Replay.secondFrame = true
+            if Replay.manual { precondition(Replay.reads == Replay.readsAtSwitch) }
+        }
+        if Replay.scenario == "display-stale" { precondition(value.minX < 0, "old capture published") }
+    }
     func orderFrontRegardless() { isVisible = true }
     func orderOut(_ sender: Any?) { isVisible = false; Replay.hides += 1 }
 }
 
 struct ReplayScreen {
-    static let screens = [ReplayScreen()]
-    let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    static let screens = [ReplayScreen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900)),
+                          ReplayScreen(frame: CGRect(x: -1920, y: -180, width: 1920, height: 1080))]
+    let frame: CGRect
     func displayLink(target: AnyObject, selector: Selector) -> ReplayLink {
         ReplayLink(target: target, selector: selector)
     }
@@ -165,6 +197,24 @@ final class ReplayLink {
         app.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
         #if HAS_DOCK_PROBE
+        #if HAS_PER_ICON_CONTRAST
+        if Replay.displayTest {
+            if Replay.scenario != "display-stale" {
+                precondition(Replay.draws > 0)
+                Replay.secondDisplay = true
+                Replay.workspace.post(name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+            }
+            precondition(Replay.secondFrame, "did not use new screen before the next idle poll")
+            precondition(Replay.secondCaptures == (Replay.manual ? 0 : 1))
+            if Replay.manual { precondition(Replay.captures == 0 && Replay.hides == 0) }
+            let count = Replay.captures
+            Replay.model?.options.perIconContrast.toggle()
+            precondition(Replay.captures == count, "scope switch captured again")
+            print("Passed \(Replay.scenario) checks")
+            return
+        }
+        #endif
         if Replay.scenario == "denied" {
             precondition(Replay.setupCount == 1 && Replay.reads == 0 && Replay.captures == 0)
             Replay.dockState = .ready

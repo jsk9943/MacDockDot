@@ -1,6 +1,6 @@
 # MacDockDots Privacy Policy
 
-Version 1.5.1 · Effective December 25, 2026 · Developer [jsk9943](https://github.com/jsk9943)
+Version 1.5.2 · Effective December 25, 2026 · Developer [jsk9943](https://github.com/jsk9943)
 
 MacDockDots processes information on your Mac to highlight the active app and other running apps in the Dock. **It never saves screen images or lists of running apps to disk or sends them off your Mac.** There are no accounts, ads, usage reports or third-party analytics.
 
@@ -28,7 +28,7 @@ GitHub and its download servers may receive standard web request information, in
 ## What stays on your Mac
 
 - **Language** defaults to Korean. Your choice is stored in the app’s local preferences.
-- **Display settings** include color mode, active and background colors, accent color selection, style, border, size, bar length, position, contrast and opacity. macOS user preferences retain them between launches.
+- **Display settings** include color mode, contrast scope, active and background colors, accent color selection, style, border, size, bar length, position, contrast and opacity. macOS user preferences retain them between launches.
 - **Update preferences** and the time of the last check are stored locally. Downloaded installers may remain temporarily in a local cache.
 - **Reinstall backups** are created only when you choose Keep Settings and Quit. The app saves display settings to ~/Library/Application Support/MacDockDots/reinstall.json and deletes the backup after a successful restore. The file may remain if you never reopen the app or restoration fails.
 - **Permissions and login items** are managed by macOS and excluded from the backup.
