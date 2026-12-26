@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.6.3",
+    "ko": {
+      "title": "배경화면 변경 후 인디케이터 잔상 개선",
+      "changes": [
+        "자동 대비 모드에서 배경화면을 바꾸면 점이나 막대 주변에 이전 배경색이 둥글게 남던 현상을 줄였습니다.",
+        "배경화면 변경을 감지하면 Dock 주변을 짧은 간격으로 다시 측정합니다. 전환이 끝나면 기존 측정 주기로 돌아갑니다."
+      ]
+    },
+    "en": {
+      "title": "Faster indicator refresh after wallpaper changes",
+      "changes": [
+        "In Auto Contrast, a small circle of the previous wallpaper color could linger around a dot or bar. It now clears sooner.",
+        "MacDockDots briefly samples the Dock more often when it detects a wallpaper change, then returns to its usual schedule."
+      ]
+    }
+  },
+  {
     "version": "1.6.2",
     "ko": {
       "title": "Dock 메뉴를 열고 닫을 때 표시 위치 개선",
