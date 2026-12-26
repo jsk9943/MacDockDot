@@ -161,7 +161,7 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 | 새 버전을 확인할 수 없음 | 인터넷 연결과 [최신 정식 릴리스](https://github.com/jsk9943/MacDockDot/releases/latest)의 첨부 파일을 확인하세요. 서명된 `appcast.xml`이 없는 릴리스는 앱에서 확인할 수 없습니다. |
 | 메뉴 막대에 경고 삼각형이 표시됨 | **MacDockDots → 권한 확인…**에서 현재 모드에 필요한 권한을 확인하세요. 권한이 복구되면 경고가 사라지고 표시가 재개됩니다. |
 
-1.5.3부터 최초 설정을 마치면 업데이트나 재시동 후 권한 안내창이 자동으로 열리지 않습니다. 이전 버전의 실행 이력이 있는 경우에도 안내창을 생략합니다. 필요한 권한은 계속 확인하며, 확인 중이거나 Dock 응답을 기다릴 때는 경고를 표시하지 않습니다.
+1.5.3부터 최초 설정을 마치면 업데이트나 재시동 후 권한 안내창이 자동으로 열리지 않습니다. 다만 1.5.3으로 업데이트한 기존 사용자에게는 처음 권한을 확인할 때 필요한 접근이 거부되거나 누락되면 한 번만 안내합니다. **권한 설정하기**를 누르면 권한 안내창이 열립니다. **나중에**를 선택하면 메뉴 막대에 경고만 남습니다. 처음 확인했을 때 정상이면 이후 권한이 바뀌어도 메뉴 막대에만 경고합니다.
 
 ### 이전 권한 등록이 남아 있을 때
 
@@ -352,7 +352,7 @@ The backup at `~/Library/Application Support/MacDockDots/reinstall.json` contain
 
 ## Troubleshooting
 
-Starting with 1.5.3, the permission guide stays closed after setup, including after an update or restart. The app also skips the guide if a previous version recorded a launch. It continues checking permissions without showing a warning while waiting for the Dock or verifying access.
+Starting with 1.5.3, the permission guide stays closed after setup, including after an update or restart. Existing users updating to 1.5.3 receive a one-time notice only if the initial check confirms a required permission is missing or denied. Choose **Set Up Permissions** to open the guide or **Later** to leave just the menu bar warning. If the initial check succeeds, any later permission issues only trigger the menu bar warning.
 
 | Symptom | What to check |
 | --- | --- |

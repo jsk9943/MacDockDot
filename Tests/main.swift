@@ -377,6 +377,7 @@ do {
     check(prefs.object(forKey: "dotOffset") != nil, "failed removal keeps preferences")
 }
 prefs.set(true, forKey: PermissionMonitor.setupKey)
+prefs.set(true, forKey: PermissionMonitor.signingCheckKey)
 prefs.set(true, forKey: "SUHasLaunchedBefore")
 prefs.set("untouched", forKey: "unrelated")
 loginState = .enabled
@@ -391,37 +392,82 @@ check(PrivacyRepair.screen.arguments == ["reset", "ScreenCapture", "local.macdoc
 
 // A saved onboarding choice never substitutes for a current permission check.
 check(prefs.object(forKey: PermissionMonitor.setupKey) == nil, "full removal resets permission onboarding")
-var setup = PermissionMonitor(preferences: prefs)
+check(prefs.object(forKey: PermissionMonitor.signingCheckKey) == nil, "removal resets signing migration")
+var setup = PermissionMonitor(preferences: prefs, version: "1.5.3")
 check(!setup.setupCompleted, "new installation")
 check(!setup.check(dock: .checking, screen: false, mode: .automatic).showGuide, "wait for Dock probe")
 let firstDenial = setup.check(dock: .missing, screen: false, mode: .automatic)
 check(firstDenial.showGuide && !firstDenial.authorized && firstDenial.warning == nil, "initial setup once")
 check(!setup.check(dock: .missing, screen: false, mode: .automatic).showGuide, "no repeat on same launch")
 prefs.set(true, forKey: "SUHasLaunchedBefore")
-setup = PermissionMonitor(preferences: prefs)
+setup = PermissionMonitor(preferences: prefs, version: "1.5.3")
 check(!setup.setupCompleted, "Later does not mark setup complete on next launch")
 check(setup.check(dock: .ready, screen: false, mode: .automatic).showGuide, "initial screen prompt")
 let manualAccess = setup.check(dock: .ready, screen: false, mode: .manual)
 check(manualAccess.authorized && manualAccess.warning == nil && setup.setupCompleted, "manual completes with Dock only")
 
-var restarted = PermissionMonitor(preferences: prefs)
+var restarted = PermissionMonitor(preferences: prefs, version: "1.5.3")
 check(restarted.setupCompleted, "remember setup across launches")
 for dock in [DockAccess.State.checking, .waiting, .missing, .waiting, .denied] {
     let result = restarted.check(dock: dock, screen: true, mode: .automatic)
     check(!result.showGuide && !result.authorized && result.warning == nil, "no alerts on transient Dock failures")
 }
 let dockFailure = restarted.check(dock: .denied, screen: true, mode: .automatic)
+check(dockFailure.updateNotice == nil, "fresh 1.5.3 install never gets an upgrade notice after onboarding")
 check(!dockFailure.showGuide && !dockFailure.authorized && dockFailure.warning == .dock, "confirmed Dock warning only")
 check(restarted.check(dock: .ready, screen: false, mode: .automatic).warning == nil, "confirm each issue independently")
 let screenFailure = restarted.check(dock: .ready, screen: false, mode: .automatic)
 check(!screenFailure.showGuide && !screenFailure.authorized && screenFailure.warning == .screen, "confirmed screen warning")
 let recovered = restarted.check(dock: .ready, screen: true, mode: .automatic)
 check(recovered.authorized && !recovered.showGuide && recovered.warning == nil, "clear immediately on recovery")
-prefs.removeObject(forKey: PermissionMonitor.setupKey)
-var previousInstall = PermissionMonitor(preferences: prefs)
+// Versions before 1.5.3 only recorded a launch in Sparkle.
+try migration.clear(prefs)
+prefs.set(true, forKey: "SUHasLaunchedBefore")
+var previousInstall = PermissionMonitor(preferences: prefs, version: "1.5.3")
 let upgraded = previousInstall.check(dock: .missing, screen: false, mode: .automatic)
-check(!upgraded.authorized && !upgraded.showGuide, "upgrade from pre-marker build does not grant access or interrupt")
-check(previousInstall.check(dock: .missing, screen: false, mode: .automatic).warning == .dock, "legacy upgrade warns")
+check(!upgraded.authorized && !upgraded.showGuide && upgraded.updateNotice == nil, "wait for confirmed failure")
+let confirmed = previousInstall.check(dock: .missing, screen: false, mode: .automatic)
+check(confirmed.warning == .dock && confirmed.updateNotice == .dock && !confirmed.showGuide, "legacy upgrade notice")
+check(previousInstall.check(dock: .missing, screen: false, mode: .automatic).updateNotice == nil, "only once")
+var afterLater = PermissionMonitor(preferences: prefs, version: "1.5.3")
+_ = afterLater.check(dock: .ready, screen: false, mode: .automatic)
+let changedIssue = afterLater.check(dock: .ready, screen: false, mode: .automatic)
+check(changedIssue.warning == .screen && changedIssue.updateNotice == nil, "Later persists across issues and restarts")
+
+func existingInstall(version: String = "1.5.3") -> PermissionMonitor {
+    prefs.set(true, forKey: PermissionMonitor.setupKey)
+    prefs.removeObject(forKey: PermissionMonitor.signingCheckKey)
+    return PermissionMonitor(preferences: prefs, version: version)
+}
+
+var screenUpgrade = existingInstall()
+for dock in [DockAccess.State.checking, .waiting, .missing, .ready] {
+    let probe = screenUpgrade.check(dock: dock, screen: false, mode: .automatic)
+    check(probe.updateNotice == nil && !probe.showGuide, "wait through transient or changing issues")
+}
+check(screenUpgrade.check(dock: .ready, screen: false, mode: .automatic).updateNotice == .screen,
+      "automatic mode reports missing screen access")
+var deniedUpgrade = existingInstall()
+_ = deniedUpgrade.check(dock: .denied, screen: false, mode: .manual)
+check(deniedUpgrade.check(dock: .denied, screen: false, mode: .manual).updateNotice == .dock,
+      "manual mode reports actual Dock denial")
+
+for mode in [ColorMode.automatic, .manual] {
+    var healthy = existingInstall()
+    _ = healthy.check(dock: .missing, screen: false, mode: mode)
+    let success = healthy.check(dock: .ready, screen: mode.needsScreen, mode: mode)
+    check(success.authorized && success.updateNotice == nil, "successful access retires the migration")
+    var laterLaunch = PermissionMonitor(preferences: prefs, version: "1.5.3")
+    _ = laterLaunch.check(dock: .missing, screen: false, mode: mode)
+    let revoked = laterLaunch.check(dock: .missing, screen: false, mode: mode)
+    check(revoked.warning == .dock && revoked.updateNotice == nil, "later revocation only warns in menu bar")
+}
+for version in ["1.5.2", "1.5.4", "1.5.30"] {
+    var other = existingInstall(version: version)
+    _ = other.check(dock: .missing, screen: false, mode: .automatic)
+    let failure = other.check(dock: .missing, screen: false, mode: .automatic)
+    check(failure.warning == .dock && failure.updateNotice == nil, "migration is exclusive to 1.5.3")
+}
 try migration.clear(prefs)
 
 // Permission guidance must never ask for a grant the user already gave.

@@ -94,6 +94,11 @@
 "도움말" = "Help";
 "권한 등록 복구…" = "Repair Permissions…";
 "나중에" = "Later";
+"업데이트 후 권한 확인이 필요합니다" = "Check permissions after updating";
+"MacDockDots가 Dock 아이콘 위치를 읽을 수 없습니다." = "MacDockDots can’t read the positions of Dock icons.";
+"자동 대비에 필요한 화면 기록 권한이 없습니다." = "Auto Contrast needs Screen Recording permission.";
+"\n\n1.5.3에서 앱 서명 방식이 변경되어 macOS에서 권한을 다시 허용해야 할 수 있습니다. 기존 앱 설정은 그대로 유지됩니다.\n\n나중에 메뉴 막대의 ‘권한 확인…’에서도 설정할 수 있습니다." = "\n\nMacDockDots changed how it signs the app in 1.5.3. You may need to grant permission again in macOS. Your app settings are preserved.\n\nYou can also choose Check Permissions… from the menu bar later.";
+"권한 설정하기" = "Set Up Permissions";
 "Dock이 접근을 거부했습니다" = "The Dock denied access";
 "권한이 등록되어 있지만 Dock 아이콘 목록을 읽을 수 없습니다. 자동 대비와 수동 색상 모두 이 목록이 필요합니다." = "macOS lists the permission, but the Dock won’t share its icons. Both color modes need this list.";
 "‘앱 선택’으로 Dock만 허용한 경우" = "If you selected only the Dock";
