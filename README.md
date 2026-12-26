@@ -106,7 +106,7 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 | ---------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 색상 대비 / 불투명도               | 100%   | 자동 대비에서는 대비를, 수동 색상에서는 불투명도를 조절합니다. 0%이면 추가 표시가 사라집니다.                                                                                    |
 | 점 크기                            | 6pt    | 3~10pt에서 0.5pt씩 조절합니다. 막대의 두께도 함께 바뀝니다.                                                                                                                      |
-| 막대 길이                          | 자동   | 기본과 미니멀 스타일에서 최대 20pt까지 조절합니다. 막대 길이 옆의 ↺를 누르면 점 크기의 두 배로 맞춥니다.                                                                                 |
+| 막대 길이                          | 자동   | 기본과 미니멀 스타일에서 최대 20pt까지 조절합니다. 막대 길이 옆의 ↺를 누르면 점 크기의 두 배로 맞춥니다.                                                                         |
 | 점 위치                            | 자동   | 오른쪽으로 옮길수록 아이콘에 가까워집니다. 점 위치 옆의 ↺를 누르면 감지한 기본 위치로 돌아갑니다. 수동 색상 또는 위치 감지 실패 시 화면 가장자리에서 8pt 안쪽을 기준으로 합니다. |
 | 테두리                             | 켬     | 배경과 구분하기 쉽도록 밝거나 어두운 테두리를 더합니다.                                                                                                                          |
 | 백그라운드 앱 대비 / 불투명도 절반 | 켬     | 활성 앱이 80%이면 다른 실행 앱에는 40%를 적용합니다.                                                                                                                             |
@@ -158,8 +158,8 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 | 점이 바뀌지 않음                             | **MacDockDots → 권한 확인…**에서 현재 모드에 필요한 권한을 확인하고 일시 정지 상태라면 **다시 시작**을 선택합니다. 대비나 불투명도도 0%보다 높게 설정하세요.                               |
 | 점이 두 개로 보이거나 아래에 흔적이 남음     | 수동 색상은 macOS 기본 표시기를 끄세요. 자동 대비는 **인디케이터 설정… → 세부 조절**에서 점 위치 옆의 ↺를 누릅니다. 마우스를 Dock에서 뗀 뒤 **MacDockDots → 위치 다시 감지**를 선택합니다. |
 | 활성 앱 막대가 보이지 않음                   | 기본 스타일에서 Dock에 아이콘이 있는 두 앱을 번갈아 선택해 보세요. 활성 앱을 하나로 식별할 수 없으면 점만 표시합니다.                                                                      |
-| 새 버전을 확인할 수 없음 | 인터넷 연결과 [최신 정식 릴리스](https://github.com/jsk9943/MacDockDot/releases/latest)의 첨부 파일을 확인하세요. 서명된 `appcast.xml`이 없는 릴리스는 앱에서 확인할 수 없습니다. |
-| 메뉴 막대에 경고 삼각형이 표시됨 | **MacDockDots → 권한 확인…**에서 현재 모드에 필요한 권한을 확인하세요. 권한이 복구되면 경고가 사라지고 표시가 재개됩니다. |
+| 새 버전을 확인할 수 없음                     | 인터넷 연결과 [최신 정식 릴리스](https://github.com/jsk9943/MacDockDot/releases/latest)의 첨부 파일을 확인하세요. 서명된 `appcast.xml`이 없는 릴리스는 앱에서 확인할 수 없습니다.          |
+| 메뉴 막대에 경고 삼각형이 표시됨             | **MacDockDots → 권한 확인…**에서 현재 모드에 필요한 권한을 확인하세요. 권한이 복구되면 경고가 사라지고 표시가 재개됩니다.                                                                  |
 
 1.5.3부터 최초 설정을 마치면 업데이트나 재시동 후 권한 안내창이 자동으로 열리지 않습니다. 다만 1.5.3으로 업데이트한 기존 사용자에게는 처음 권한을 확인할 때 필요한 접근이 거부되거나 누락되면 한 번만 안내합니다. **권한 설정하기**를 누르면 권한 안내창이 열립니다. **나중에**를 선택하면 메뉴 막대에 경고만 남습니다. 처음 확인했을 때 정상이면 이후 권한이 바뀌어도 메뉴 막대에만 경고합니다.
 
@@ -189,14 +189,6 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 - 자동 대비는 대기 중 약 3초(절전 시 5초)마다 밝기를 측정합니다. 모든 아이콘 주변의 밝기가 계속 일정하면 측정 간격을 최대 12초(절전 시 20초)까지 늘립니다. 캡처에 실패하면 1초부터 최대 30초까지 재시도 간격을 늘립니다. 이동 중에는 기존 색상을 유지하고 정지 후 다시 측정합니다. Dock이 숨겨지면 측정을 멈추고 화면이 꺼지면 주기적인 확인도 중단합니다.
 - 화면 기록 권한은 화면 전체를 볼 수 있는 권한입니다. 이 앱은 자동 대비 모드에서만 Dock 가장자리의 실행 아이콘 구간에서 두께 22pt의 영역만 캡처합니다. 배경 측정은 위치 추적과 따로 수행합니다. 화면 이미지는 디스크에 저장하거나 전송하지 않으며 오디오를 수집하지 않습니다.
 - 자동 대비 모드에서 기본 인디케이터가 켜져 있으면 원래 점 양옆의 색을 줄마다 읽어 배경을 복원합니다. 움직이는 배경이나 복잡한 무늬에서는 일부 흔적이 남을 수 있습니다. 기본 표시를 꺼 둔 경우에는 복원 처리를 건너뜁니다.
-
-## 빌드와 배포
-
-Apple Silicon Mac에 Xcode Command Line Tools를 설치하고 프로젝트 폴더에서 `./build.command`를 실행합니다. 첫 빌드에서는 [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1)을 내려받아 SHA-256 체크섬과 프레임워크 서명을 확인합니다.
-
-- `./package.command`는 프로젝트 폴더에 로컬 설치용 DMG를 만듭니다. 업데이트 서명 키는 필요하지 않습니다.
-- `./package.command --release`는 배포자의 키체인을 사용해 서명된 DMG와 업데이트 목록을 만듭니다. [GitHub 배포 절차](docs/RELEASING.md)를 참고하세요.
-- `./build.command --test`는 표시와 설정 로직 및 영어 번역 누락을, `./Tests/Updates/check.command`는 임시 키와 로컬 서버로 업데이트 설정과 새 버전 감지를 검사합니다.
 
 ## 라이선스
 
@@ -243,9 +235,9 @@ Release builds use a persistent self-signed certificate starting with 1.5.3 buil
 
 Reopen the guide from **MacDockDots → Check Permissions…**. The guide moves beside System Settings. The blue outline and moving pointer are examples. Click the actual controls in System Settings. Drag the guide by its title bar if it overlaps the controls.
 
-| 1. Dock access | 2. Screen Recording for Auto Contrast |
-| --- | --- |
-| <img src="docs/dock-access.en.png" alt="Dock access instructions" width="310"> | <img src="docs/screen-recording.en.png" alt="Screen Recording instructions" width="310"> |
+| 1. Dock access                                                                                                               | 2. Screen Recording for Auto Contrast                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| <img src="docs/dock-access.en.png" alt="Dock access instructions" width="310">                                               | <img src="docs/screen-recording.en.png" alt="Screen Recording instructions" width="310">                     |
 | Enable MacDockDots under **Accessibility** or **System & App Protection Overrides** to find running apps and icon positions. | Enable screen access under **Screen & System Audio Recording**. Audio-only access cannot measure brightness. |
 
 - If the app is missing, choose **App Missing? → Copy MacDockDots Path**. Click **+** below the list in System Settings. Press **⇧⌘G**, paste the path and press Return. Confirm it points to the running app and add it.
@@ -293,23 +285,23 @@ Changes apply to the Dock immediately and are saved automatically.
 
 ### Styles and sizes
 
-| Style | Active app | Background apps |
-| --- | --- | --- |
-| Standard | Short bar | Round dot |
-| Classic | Round dot | Round dot |
-| Minimal | Longer, thicker line | Shorter, thinner line |
-| Neon | Glowing dot | Glowing dot |
-| Ring | Ring with a center dot | Hollow ring |
-| Diamond | Filled diamond | Hollow diamond |
+| Style    | Active app             | Background apps       |
+| -------- | ---------------------- | --------------------- |
+| Standard | Short bar              | Round dot             |
+| Classic  | Round dot              | Round dot             |
+| Minimal  | Longer, thicker line   | Shorter, thinner line |
+| Neon     | Glowing dot            | Glowing dot           |
+| Ring     | Ring with a center dot | Hollow ring           |
+| Diamond  | Filled diamond         | Hollow diamond        |
 
-| Setting | Default | How it works |
-| --- | --- | --- |
-| Contrast / Opacity | 100% | Adjust contrast in Auto Contrast or opacity in Manual Colors. At 0% the added indicators disappear. |
-| Dot Size | 6 pt | Choose 3–10 pt in 0.5 pt steps. This also changes bar thickness. |
-| Bar Length | Automatic | Up to 20 pt in Standard and Minimal. Click ↺ to return to twice the dot size. |
-| Position | Automatic | Move right to approach the icon. Click ↺ to restore the detected position. The fallback is 8 pt from the screen edge in Manual Colors or when detection fails. |
-| Border | On | Adds a light or dark outline. |
-| Halve background contrast / opacity | On | At 80% for the active app, other running apps use 40%. |
+| Setting                             | Default   | How it works                                                                                                                                                   |
+| ----------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contrast / Opacity                  | 100%      | Adjust contrast in Auto Contrast or opacity in Manual Colors. At 0% the added indicators disappear.                                                            |
+| Dot Size                            | 6 pt      | Choose 3–10 pt in 0.5 pt steps. This also changes bar thickness.                                                                                               |
+| Bar Length                          | Automatic | Up to 20 pt in Standard and Minimal. Click ↺ to return to twice the dot size.                                                                                  |
+| Position                            | Automatic | Move right to approach the icon. Click ↺ to restore the detected position. The fallback is 8 pt from the screen edge in Manual Colors or when detection fails. |
+| Border                              | On        | Adds a light or dark outline.                                                                                                                                  |
+| Halve background contrast / opacity | On        | At 80% for the active app, other running apps use 40%.                                                                                                         |
 
 **Restore Defaults** resets only the design. It preserves language, color mode and login preferences. Settings and reinstall backups from earlier versions remain compatible.
 
@@ -354,14 +346,14 @@ The backup at `~/Library/Application Support/MacDockDots/reinstall.json` contain
 
 Starting with 1.5.3, the permission guide stays closed after setup, including after an update or restart. Existing users updating to 1.5.3 receive a one-time notice only if the initial check confirms a required permission is missing or denied. Choose **Set Up Permissions** to open the guide or **Later** to leave just the menu bar warning. If the initial check succeeds, any later permission issues only trigger the menu bar warning.
 
-| Symptom | What to check |
-| --- | --- |
-| Missing menu bar icon | Reopen MacDockDots from Applications. A crowded menu bar can hide icons. |
-| Indicators don’t change | Use **Check Permissions…**, select **Resume** if paused and raise contrast or opacity above 0%. |
+| Symptom                          | What to check                                                                                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing menu bar icon            | Reopen MacDockDots from Applications. A crowded menu bar can hide icons.                                                                                                                |
+| Indicators don’t change          | Use **Check Permissions…**, select **Resume** if paused and raise contrast or opacity above 0%.                                                                                         |
 | Duplicate dots or visible traces | In Manual Colors, disable built-in indicators. In Auto Contrast, click ↺ next to Position under Adjustments. Move the pointer away from the Dock and choose **Detect Positions Again**. |
-| Missing active bar | With Standard selected, alternate between two apps with Dock icons. If the active app can’t be uniquely identified, only dots appear. |
-| Update check fails | Check your connection and the [latest release](https://github.com/jsk9943/MacDockDot/releases/latest). The release must include a signed `appcast.xml`. |
-| Warning triangle in the menu bar | Open **MacDockDots → Check Permissions…** to review access for your mode. The warning clears and indicators resume when access returns. |
+| Missing active bar               | With Standard selected, alternate between two apps with Dock icons. If the active app can’t be uniquely identified, only dots appear.                                                   |
+| Update check fails               | Check your connection and the [latest release](https://github.com/jsk9943/MacDockDot/releases/latest). The release must include a signed `appcast.xml`.                                 |
+| Warning triangle in the menu bar | Open **MacDockDots → Check Permissions…** to review access for your mode. The warning clears and indicators resume when access returns.                                                 |
 
 ### Repair a stale permission
 
@@ -389,14 +381,6 @@ macOS may require renewed approval, particularly when switching from ad-hoc sign
 - Auto Contrast samples brightness about every three seconds while idle, or five seconds under constraints. When brightness stays steady at every icon, the interval grows to 12 or 20 seconds respectively. Failed captures retry after one second with increasing delays up to 30 seconds. Colors stay stable during motion. Sampling stops when the Dock hides, and periodic checks stop when the screen sleeps.
 - Screen Recording permits full-screen access. Auto Contrast captures only a strip 22 pt deep spanning running icons along the Dock edge, independently of position tracking. Images are never saved or sent. No audio is collected.
 - With built-in dots enabled, Auto Contrast reconstructs the background from pixels on either side of each dot. Animated or complex backgrounds may leave traces. This step is skipped when built-in indicators are disabled.
-
-## Build and distribution
-
-Install Xcode Command Line Tools on an Apple Silicon Mac and run `./build.command` in the project folder. The first build downloads [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) and checks its SHA-256 checksum and framework signature.
-
-- `./package.command` creates a local DMG without an update signing key.
-- `./package.command --release` uses the maintainer’s keychain to sign the installer and feed. See the [release guide in Korean](docs/RELEASING.md).
-- `./build.command --test` checks display logic, preferences and translations. `./Tests/Updates/check.command` uses a temporary key and local server to test update settings and detection.
 
 ## License
 
