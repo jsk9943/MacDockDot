@@ -376,6 +376,8 @@ do {
     check(FileManager.default.fileExists(atPath: migration.url.path), "failed removal keeps backup")
     check(prefs.object(forKey: "dotOffset") != nil, "failed removal keeps preferences")
 }
+prefs.set(true, forKey: PermissionMonitor.setupKey)
+prefs.set(true, forKey: "SUHasLaunchedBefore")
 prefs.set("untouched", forKey: "unrelated")
 loginState = .enabled
 try migration.prepareRemoval(login: login, preferences: prefs)
@@ -386,6 +388,41 @@ check(prefs.string(forKey: "unrelated") == "untouched", "limit removal to owned 
 check(!FileManager.default.fileExists(atPath: migration.url.path), "remove backup too")
 check(PrivacyRepair.dock.arguments == ["reset", "Accessibility", "local.macdockdots.app"], "AX limited to this application")
 check(PrivacyRepair.screen.arguments == ["reset", "ScreenCapture", "local.macdockdots.app"], "screen limited to this application")
+
+// A saved onboarding choice never substitutes for a current permission check.
+check(prefs.object(forKey: PermissionMonitor.setupKey) == nil, "full removal resets permission onboarding")
+var setup = PermissionMonitor(preferences: prefs)
+check(!setup.setupCompleted, "new installation")
+check(!setup.check(dock: .checking, screen: false, mode: .automatic).showGuide, "wait for Dock probe")
+let firstDenial = setup.check(dock: .missing, screen: false, mode: .automatic)
+check(firstDenial.showGuide && !firstDenial.authorized && firstDenial.warning == nil, "initial setup once")
+check(!setup.check(dock: .missing, screen: false, mode: .automatic).showGuide, "no repeat on same launch")
+prefs.set(true, forKey: "SUHasLaunchedBefore")
+setup = PermissionMonitor(preferences: prefs)
+check(!setup.setupCompleted, "Later does not mark setup complete on next launch")
+check(setup.check(dock: .ready, screen: false, mode: .automatic).showGuide, "initial screen prompt")
+let manualAccess = setup.check(dock: .ready, screen: false, mode: .manual)
+check(manualAccess.authorized && manualAccess.warning == nil && setup.setupCompleted, "manual completes with Dock only")
+
+var restarted = PermissionMonitor(preferences: prefs)
+check(restarted.setupCompleted, "remember setup across launches")
+for dock in [DockAccess.State.checking, .waiting, .missing, .waiting, .denied] {
+    let result = restarted.check(dock: dock, screen: true, mode: .automatic)
+    check(!result.showGuide && !result.authorized && result.warning == nil, "no alerts on transient Dock failures")
+}
+let dockFailure = restarted.check(dock: .denied, screen: true, mode: .automatic)
+check(!dockFailure.showGuide && !dockFailure.authorized && dockFailure.warning == .dock, "confirmed Dock warning only")
+check(restarted.check(dock: .ready, screen: false, mode: .automatic).warning == nil, "confirm each issue independently")
+let screenFailure = restarted.check(dock: .ready, screen: false, mode: .automatic)
+check(!screenFailure.showGuide && !screenFailure.authorized && screenFailure.warning == .screen, "confirmed screen warning")
+let recovered = restarted.check(dock: .ready, screen: true, mode: .automatic)
+check(recovered.authorized && !recovered.showGuide && recovered.warning == nil, "clear immediately on recovery")
+prefs.removeObject(forKey: PermissionMonitor.setupKey)
+var previousInstall = PermissionMonitor(preferences: prefs)
+let upgraded = previousInstall.check(dock: .missing, screen: false, mode: .automatic)
+check(!upgraded.authorized && !upgraded.showGuide, "upgrade from pre-marker build does not grant access or interrupt")
+check(previousInstall.check(dock: .missing, screen: false, mode: .automatic).warning == .dock, "legacy upgrade warns")
+try migration.clear(prefs)
 
 // Permission guidance must never ask for a grant the user already gave.
 check(PermissionProgress().next == .dock, "start with Dock")

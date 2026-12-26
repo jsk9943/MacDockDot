@@ -52,6 +52,7 @@
 "권한 등록을 초기화하지 못했습니다" = "Couldn’t reset the permission";
 "시스템 설정에서 MacDockDots 항목만 제거한 뒤 다시 추가하세요. 'Finder에서 앱 보기'로 실행 중인 파일을 찾을 수 있습니다." = "Remove only MacDockDots from the list in System Settings, then add it again. Use Show App in Finder to locate the running copy.";
 "Dock 접근 확인 중" = "Checking Dock access";
+"권한 확인 중" = "Checking permissions";
 "Dock 접근 권한 필요" = "Dock access required";
 "Dock 접근 거부됨 · 권한 확인 필요" = "Dock access denied · Check permissions";
 "Dock 응답을 기다리는 중" = "Waiting for the Dock to respond";
@@ -188,6 +189,6 @@
 "Dock이 숨겨져 있습니다" = "Dock is hidden";
 "Dock 아이콘을 찾는 중" = "Looking for Dock icons";
 "자동 대비 적용 중 · %@" = "Auto Contrast · %@";
-"밝기 측정 실패 · 권한 확인 필요" = "Brightness check failed · Check permissions";
+"밝기 측정 실패 · 다시 시도 중" = "Brightness check failed · Retrying";
 "앱 1개" = "1 app";
 "앱 %@개" = "%@ apps";

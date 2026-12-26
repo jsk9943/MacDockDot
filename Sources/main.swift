@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var detectedInset: CGFloat?
     private var lastPermissionCheck: TimeInterval = -.infinity
     private var authorized = false
-    private var firstRun = true
+    private var permissions = PermissionMonitor()
     private var sleeping = false
     private var forceDiscovery = true
     private var reading = false
@@ -53,7 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.reset()
                 self.controls.model.native = 8
                 self.tick()
-                if !self.authorized && !self.sleeping && !self.firstRun { self.controls.showSetup() }
             } else {
                 self.draw(restyle: true)
                 if options.offset != old.offset || options.diameter != old.diameter {
@@ -99,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if authorized { controls.showPreferences() } else { controls.showSetup() }
+        if permissions.setupCompleted { controls.showPreferences() } else { controls.showSetup() }
         return true
     }
 
@@ -168,19 +167,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let dock = controls.checkDock()
             let mode = controls.model.options.mode
             let screen = mode.needsScreen && CGPreflightScreenCaptureAccess()
+            let result = permissions.check(dock: dock, screen: screen, mode: mode)
             let wasAuthorized = authorized
-            authorized = dock == .ready && (!mode.needsScreen || screen)
+            authorized = result.authorized
+            controls.setPermissionWarning(result.warning)
             if !authorized {
                 if wasAuthorized { reset() }
-                controls.report(dock == .ready ? "화면 기록 권한 필요" : dock.message)
-                if firstRun && (dock.needsSetup || dock == .ready) { controls.showSetup() }
+                if result.warning != nil {
+                    controls.report(dock == .ready ? "화면 기록 권한 필요" : dock.message)
+                } else {
+                    controls.report(dock == .waiting ? dock.message : "권한 확인 중")
+                }
+                if result.showGuide { controls.showSetup() }
+            } else if !wasAuthorized {
+                controls.report("준비 중…")
             }
             controls.refresh(dock: dock, screen: screen)
-            if dock.needsSetup || dock == .ready { firstRun = false }
             lastPermissionCheck = now
         }
         if controls.paused {
-            controls.report("일시 정지됨")
+            if authorized { controls.report("일시 정지됨") }
             return
         }
         guard authorized else { return }
@@ -378,7 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 guard revision == generation else { return }
                 sampler.failed(at: clock)
-                controls.report("밝기 측정 실패 · 권한 확인 필요")
+                controls.report("밝기 측정 실패 · 다시 시도 중")
             }
         }
     }

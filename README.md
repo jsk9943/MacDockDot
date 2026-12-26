@@ -159,7 +159,9 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 | 점이 두 개로 보이거나 아래에 흔적이 남음     | 수동 색상은 macOS 기본 표시기를 끄세요. 자동 대비는 **인디케이터 설정… → 세부 조절**에서 점 위치 옆의 ↺를 누릅니다. 마우스를 Dock에서 뗀 뒤 **MacDockDots → 위치 다시 감지**를 선택합니다. |
 | 활성 앱 막대가 보이지 않음                   | 기본 스타일에서 Dock에 아이콘이 있는 두 앱을 번갈아 선택해 보세요. 활성 앱을 하나로 식별할 수 없으면 점만 표시합니다.                                                                      |
 | 새 버전을 확인할 수 없음 | 인터넷 연결과 [최신 정식 릴리스](https://github.com/jsk9943/MacDockDot/releases/latest)의 첨부 파일을 확인하세요. 서명된 `appcast.xml`이 없는 릴리스는 앱에서 확인할 수 없습니다. |
-| 업데이트 후 권한을 다시 요청함               | 새 버전에 대해 현재 모드에 필요한 권한을 다시 확인하고 앱을 재실행하세요.                                                                                                                  |
+| 메뉴 막대에 경고 삼각형이 표시됨 | **MacDockDots → 권한 확인…**에서 현재 모드에 필요한 권한을 확인하세요. 권한이 복구되면 경고가 사라지고 표시가 재개됩니다. |
+
+1.5.3부터 최초 설정을 마치면 업데이트나 재시동 후 권한 안내창이 자동으로 열리지 않습니다. 이전 버전의 실행 이력이 있는 경우에도 안내창을 생략합니다. 필요한 권한은 계속 확인하며, 확인 중이거나 Dock 응답을 기다릴 때는 경고를 표시하지 않습니다.
 
 ### 이전 권한 등록이 남아 있을 때
 
@@ -350,6 +352,8 @@ The backup at `~/Library/Application Support/MacDockDots/reinstall.json` contain
 
 ## Troubleshooting
 
+Starting with 1.5.3, the permission guide stays closed after setup, including after an update or restart. The app also skips the guide if a previous version recorded a launch. It continues checking permissions without showing a warning while waiting for the Dock or verifying access.
+
 | Symptom | What to check |
 | --- | --- |
 | Missing menu bar icon | Reopen MacDockDots from Applications. A crowded menu bar can hide icons. |
@@ -357,7 +361,7 @@ The backup at `~/Library/Application Support/MacDockDots/reinstall.json` contain
 | Duplicate dots or visible traces | In Manual Colors, disable built-in indicators. In Auto Contrast, click ↺ next to Position under Adjustments. Move the pointer away from the Dock and choose **Detect Positions Again**. |
 | Missing active bar | With Standard selected, alternate between two apps with Dock icons. If the active app can’t be uniquely identified, only dots appear. |
 | Update check fails | Check your connection and the [latest release](https://github.com/jsk9943/MacDockDot/releases/latest). The release must include a signed `appcast.xml`. |
-| Permissions requested again after an update | Review the permissions for your mode and reopen the app. |
+| Warning triangle in the menu bar | Open **MacDockDots → Check Permissions…** to review access for your mode. The warning clears and indicators resume when access returns. |
 
 ### Repair a stale permission
 

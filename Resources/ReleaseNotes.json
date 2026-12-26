@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.5.3",
+    "ko": {
+      "title": "업데이트 후 권한 안내 개선",
+      "changes": [
+        "최초 설정을 마치면 앱을 업데이트하거나 Mac을 재시동해도 권한 안내창이 자동으로 열리지 않습니다.",
+        "필요한 권한이 없으면 메뉴 막대에 경고가 표시됩니다. ‘권한 확인…’에서 권한을 복구하면 경고가 사라지고 인디케이터가 다시 표시됩니다."
+      ]
+    },
+    "en": {
+      "title": "Quieter startup after updates",
+      "changes": [
+        "After initial setup, the permission guide no longer opens automatically when you update the app or restart your Mac.",
+        "A menu bar warning appears if a required permission is missing. Open Check Permissions… to restore access. The warning clears and indicators resume automatically."
+      ]
+    }
+  },
+  {
     "version": "1.5.2",
     "ko": {
       "title": "아이콘별 자동 대비와 성능 개선",

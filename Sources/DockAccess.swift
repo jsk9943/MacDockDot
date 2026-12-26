@@ -7,8 +7,6 @@ enum DockAccess {
     enum State: Equatable {
         case checking, missing, denied, waiting, ready
 
-        var needsSetup: Bool { self == .missing || self == .denied }
-
         var message: String {
             switch self {
             case .checking: return "Dock 접근 확인 중"
@@ -61,5 +59,59 @@ enum DockAccess {
     static func request(open: (URL) -> Bool, prompt: () -> Void) -> Bool {
         prompt()
         return open(accessibility) || open(privacy)
+    }
+}
+
+// This preference only controls the guide. Access always depends on live checks.
+struct PermissionMonitor {
+    static let setupKey = "permissionSetupCompleted"
+    private let preferences: UserDefaults
+    private(set) var setupCompleted: Bool
+    private var presented = false
+    private var previousIssue: Issue?
+
+    enum Issue: Equatable {
+        case dock, screen
+    }
+
+    struct Result {
+        let authorized: Bool
+        let showGuide: Bool
+        let warning: Issue?
+    }
+
+    init(preferences: UserDefaults = .standard) {
+        self.preferences = preferences
+        if let saved = preferences.object(forKey: Self.setupKey) as? Bool {
+            setupCompleted = saved
+        } else {
+            // Read before Sparkle starts. Older builds only recorded prior launches.
+            // Store false on a clean install so "Later" never counts as completion.
+            setupCompleted = preferences.bool(forKey: "SUHasLaunchedBefore")
+            preferences.set(setupCompleted, forKey: Self.setupKey)
+        }
+    }
+
+    mutating func check(dock: DockAccess.State, screen: Bool, mode: ColorMode) -> Result {
+        let authorized = dock == .ready && (!mode.needsScreen || screen)
+        if authorized && !setupCompleted {
+            setupCompleted = true
+            preferences.set(true, forKey: Self.setupKey)
+        }
+
+        let issue: Issue?
+        switch dock {
+        case .missing, .denied: issue = .dock
+        case .ready: issue = authorized ? nil : .screen
+        case .checking, .waiting: issue = nil
+        }
+
+        // Confirm a missing permission on the next regular poll. Never delay
+        // stopping the overlay, and clear the warning on the first good check.
+        let warning = previousIssue == issue ? issue : nil
+        previousIssue = issue
+        let showGuide = !setupCompleted && !presented && issue != nil
+        if showGuide { presented = true }
+        return Result(authorized: authorized, showGuide: showGuide, warning: warning)
     }
 }
