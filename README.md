@@ -31,7 +31,7 @@ Apple Silicon(M 시리즈) Mac과 macOS 15.2 이상에서 사용할 수 있습�
 <details>
 <summary><strong>처음 실행할 때 보안 경고가 나타나는 경우</strong></summary>
 
-현재 빌드 스크립트는 로컬 서명을 사용합니다. Apple의 공증을 받지 않은 배포본은 macOS에서 첫 실행이 차단될 수 있습니다.
+1.5.3 빌드 17부터 배포용 앱은 고정된 자체 서명 인증서를 사용합니다. Apple의 공증을 받지 않은 배포본은 macOS에서 첫 실행이 차단될 수 있습니다.
 
 - 개발자를 확인할 수 없다는 경고가 나오면 먼저 다운로드 출처와 파일을 확인하세요. 신뢰할 수 있는 배포본임을 확인한 경우에만 **시스템 설정 → 개인정보 보호 및 보안** 하단에서 MacDockDots 옆의 **그래도 열기**를 선택하고 화면 안내를 따르세요.
 - 악성 소프트웨어가 감지되었거나 파일이 손상되었다는 경고가 표시되면 실행을 중단하세요. [Apple의 Mac 앱 보안 안내](https://support.apple.com/ko-kr/102445)를 확인하세요.
@@ -161,7 +161,7 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 | 새 버전을 확인할 수 없음 | 인터넷 연결과 [최신 정식 릴리스](https://github.com/jsk9943/MacDockDot/releases/latest)의 첨부 파일을 확인하세요. 서명된 `appcast.xml`이 없는 릴리스는 앱에서 확인할 수 없습니다. |
 | 메뉴 막대에 경고 삼각형이 표시됨 | **MacDockDots → 권한 확인…**에서 현재 모드에 필요한 권한을 확인하세요. 권한이 복구되면 경고가 사라지고 표시가 재개됩니다. |
 
-1.5.3부터 최초 설정을 마치면 업데이트나 재시동 후 권한 안내창이 자동으로 열리지 않습니다. 이전 버전의 실행 이력이 있는 경우에도 안내창을 생략합니다. 필요한 권한은 계속 확인하며, 확인 중이거나 Dock 응답을 기다릴 때는 경고를 표시하지 않습니다.
+1.5.3부터 최초 설정을 마치면 업데이트나 재시동 후 권한 안내창이 자동으로 열리지 않습니다. 다만 1.5.3으로 업데이트한 기존 사용자에게는 처음 권한을 확인할 때 필요한 접근이 거부되거나 누락되면 한 번만 안내합니다. **권한 설정하기**를 누르면 권한 안내창이 열립니다. **나중에**를 선택하면 메뉴 막대에 경고만 남습니다. 처음 확인했을 때 정상이면 이후 권한이 바뀌어도 메뉴 막대에만 경고합니다.
 
 ### 이전 권한 등록이 남아 있을 때
 
@@ -170,7 +170,7 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 3. 확인 후 macOS에서 해당 권한을 다시 허용하세요. 이 기능은 현재 사용자의 MacDockDots에 한해 선택한 권한의 이전 등록을 초기화합니다. 자동으로 권한을 부여하지 않습니다. macOS가 앱을 종료하면 다시 여세요.
 4. 복구가 안 되면 시스템 설정에서 **MacDockDots.app**만 **−**로 제거하고 **+**로 다시 추가합니다. **도움말 → Finder에서 앱 보기**로 현재 실행 파일을 확인하세요.
 
-로컬 서명 앱을 다시 빌드한 경우 macOS에서 재승인이 필요할 수 있습니다. 이때 앱 설정이나 다른 앱의 권한을 지울 필요가 없습니다.
+임시 서명에서 자체 서명으로 바뀌는 첫 업데이트나 macOS가 기존 권한을 인정하지 않는 경우에는 재승인이 필요할 수 있습니다. 이때 앱 설정이나 다른 앱의 권한을 지울 필요가 없습니다.
 
 ## 초기화 및 제거
 
@@ -231,7 +231,7 @@ To launch automatically, enable **MacDockDots → Indicator Settings… → Gene
 <details>
 <summary><strong>If macOS blocks the first launch</strong></summary>
 
-The build script uses local signing by default. macOS may block an unnotarized build.
+Release builds use a persistent self-signed certificate starting with 1.5.3 build 17. macOS may block an unnotarized build.
 
 - If macOS can’t verify the developer, check the source and file first. Only if you trust the release, use **Open Anyway** next to MacDockDots in **System Settings → Privacy & Security** and follow the prompts.
 - Stop if macOS reports malware or a damaged file. See [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
@@ -352,7 +352,7 @@ The backup at `~/Library/Application Support/MacDockDots/reinstall.json` contain
 
 ## Troubleshooting
 
-Starting with 1.5.3, the permission guide stays closed after setup, including after an update or restart. The app also skips the guide if a previous version recorded a launch. It continues checking permissions without showing a warning while waiting for the Dock or verifying access.
+Starting with 1.5.3, the permission guide stays closed after setup, including after an update or restart. Existing users updating to 1.5.3 receive a one-time notice only if the initial check confirms a required permission is missing or denied. Choose **Set Up Permissions** to open the guide or **Later** to leave just the menu bar warning. If the initial check succeeds, any later permission issues only trigger the menu bar warning.
 
 | Symptom | What to check |
 | --- | --- |
@@ -370,7 +370,7 @@ Starting with 1.5.3, the permission guide stays closed after setup, including af
 3. Confirm and grant the permission again in macOS. Repair clears the selected record only for this user’s MacDockDots and cannot grant access. Reopen the app if macOS quits it.
 4. If needed, remove only MacDockDots with **−** in System Settings and add it again with **+**. Use **Help → Show App in Finder** to locate the running copy.
 
-A rebuilt, locally signed app may require renewed approval. Your settings and other apps’ permissions can stay in place.
+macOS may require renewed approval, particularly when switching from ad-hoc signing to a persistent self-signed certificate. Your settings and other apps’ permissions can stay in place.
 
 ## Pause, reset or remove
 

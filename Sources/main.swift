@@ -184,6 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             controls.refresh(dock: dock, screen: screen)
             lastPermissionCheck = now
+            if let issue = result.updateNotice {
+                controls.showUpdatePermissionNotice(for: issue)
+            }
         }
         if controls.paused {
             if authorized { controls.report("일시 정지됨") }

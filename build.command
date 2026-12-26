@@ -17,13 +17,14 @@ fi
 sparkle=$(./scripts/sparkle.zsh)
 flags+=(-F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
 app="$PWD/MacDockDots.app"
+source scripts/signing.zsh
 identity="${MACDOCKDOTS_SIGN_IDENTITY:--}"
 binary="$app/Contents/MacOS/MacDockDots"
 inputs() {
     printf '%s\n' "$identity" "${flags[@]}"
     xcrun --show-sdk-version
     swiftc --version
-    shasum -a 256 Info.plist build.command scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns Resources/*.lproj/*.strings Resources/ReleaseNotes.json LICENSE PRIVACY*.md
+    shasum -a 256 Info.plist build.command scripts/signing.zsh scripts/sparkle.zsh Sources/*.swift Resources/AppIcon.icns Resources/*.lproj/*.strings Resources/ReleaseNotes.json LICENSE PRIVACY*.md
 }
 fingerprint="$(inputs | shasum -a 256)"
 # Avoid replacing an unchanged, already verified application when packaging.
@@ -48,21 +49,7 @@ ditto --norsrc "$sparkle/Sparkle.framework" "$framework"
 plutil -lint Info.plist
 swiftc "${flags[@]}" -parse-as-library Sources/*.swift -o "$target/Contents/MacOS/MacDockDots"
 cp Info.plist "$target/Contents/Info.plist"
-signFlags=(--force --sign "$identity" --identifier local.macdockdots.app)
-if [[ "$identity" != "-" ]]; then
-    signFlags+=(--options runtime)
-    nested=(--force --sign "$identity" --options runtime)
-    if [[ "$identity" == "Developer ID Application:"* ]]; then
-        nested+=(--timestamp)
-        signFlags+=(--timestamp)
-    fi
-    root="$framework/Versions/Current"
-    for component in "$root"/XPCServices/*.xpc "$root/Autoupdate" "$root/Updater.app" "$framework"; do
-        codesign "${nested[@]}" "$component"
-    done
-fi
-codesign "${signFlags[@]}" "$target"
-codesign --verify --deep --strict "$target"
+signApplication "$target" "$identity" local.macdockdots.app
 # Login item bookmarks can follow a moved .app into the staging directory.
 # Atomically swap only Contents, keeping the registered directory in place.
 if [[ -e "$app" || -L "$app" ]]; then

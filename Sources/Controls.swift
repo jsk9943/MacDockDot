@@ -288,6 +288,20 @@ final class Controls: NSObject {
 
     @objc private func reloadDots() { changed() }
 
+    func showUpdatePermissionNotice(for issue: PermissionMonitor.Issue) {
+        guard panel?.isVisible != true else { return }
+        let alert = NSAlert()
+        alert.messageText = L("업데이트 후 권한 확인이 필요합니다")
+        let reason = issue == .dock
+            ? L("MacDockDots가 Dock 아이콘 위치를 읽을 수 없습니다.")
+            : L("자동 대비에 필요한 화면 기록 권한이 없습니다.")
+        alert.informativeText = reason + L("\n\n1.5.3에서 앱 서명 방식이 변경되어 macOS에서 권한을 다시 허용해야 할 수 있습니다. 기존 앱 설정은 그대로 유지됩니다.\n\n나중에 메뉴 막대의 ‘권한 확인…’에서도 설정할 수 있습니다.")
+        alert.addButton(withTitle: L("권한 설정하기"))
+        alert.addButton(withTitle: L("나중에")).keyEquivalent = "\u{1b}"
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { showSetup() }
+    }
+
     @objc func showSetup() {
         if panel == nil {
             panel = makePanel(L("MacDockDots 권한 안내"), content: PermissionGuideView(

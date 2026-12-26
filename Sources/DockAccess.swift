@@ -65,8 +65,10 @@ enum DockAccess {
 // This preference only controls the guide. Access always depends on live checks.
 struct PermissionMonitor {
     static let setupKey = "permissionSetupCompleted"
+    static let signingCheckKey = "permissionSigningCheck153Completed"
     private let preferences: UserDefaults
     private(set) var setupCompleted: Bool
+    private var signingCheckPending: Bool
     private var presented = false
     private var previousIssue: Issue?
 
@@ -78,9 +80,11 @@ struct PermissionMonitor {
         let authorized: Bool
         let showGuide: Bool
         let warning: Issue?
+        let updateNotice: Issue?
     }
 
-    init(preferences: UserDefaults = .standard) {
+    init(preferences: UserDefaults = .standard,
+         version: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) {
         self.preferences = preferences
         if let saved = preferences.object(forKey: Self.setupKey) as? Bool {
             setupCompleted = saved
@@ -90,6 +94,16 @@ struct PermissionMonitor {
             setupCompleted = preferences.bool(forKey: "SUHasLaunchedBefore")
             preferences.set(setupCompleted, forKey: Self.setupKey)
         }
+
+        // A new installation must never qualify on a later launch after setup.
+        signingCheckPending = version == "1.5.3" && !preferences.bool(forKey: Self.signingCheckKey)
+        if !setupCompleted { finishSigningCheck() }
+    }
+
+    private mutating func finishSigningCheck() {
+        guard signingCheckPending else { return }
+        signingCheckPending = false
+        preferences.set(true, forKey: Self.signingCheckKey)
     }
 
     mutating func check(dock: DockAccess.State, screen: Bool, mode: ColorMode) -> Result {
@@ -112,6 +126,12 @@ struct PermissionMonitor {
         previousIssue = issue
         let showGuide = !setupCompleted && !presented && issue != nil
         if showGuide { presented = true }
-        return Result(authorized: authorized, showGuide: showGuide, warning: warning)
+
+        // Resolve the migration only on success or a confirmed problem.
+        // Persist before presenting so choosing Later or quitting cannot repeat it.
+        let updateNotice = signingCheckPending ? warning : nil
+        if authorized || updateNotice != nil { finishSigningCheck() }
+        return Result(authorized: authorized, showGuide: showGuide, warning: warning,
+                      updateNotice: updateNotice)
     }
 }
