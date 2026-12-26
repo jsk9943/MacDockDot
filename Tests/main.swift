@@ -666,6 +666,25 @@ check(!cadence.ready(at: 0.5, policy: policy()), "movement respects minimum capt
 for _ in 0...6 { cadence.succeeded([0.1, 0.5]) }
 check(!cadence.ready(at: 11, policy: policy()) && cadence.ready(at: 12, policy: policy()), "stable sample interval")
 check(!cadence.ready(at: 19, policy: policy(true)) && cadence.ready(at: 20, policy: policy(true)), "low power interval")
+var wallpaper = cadence
+wallpaper.wallpaperChanged(at: 1)
+check(wallpaper.ready(at: 1, policy: policy(true)), "wallpaper interrupts stable low power interval")
+wallpaper.started(at: 1)
+wallpaper.wallpaperChanged(at: 1.1)
+check(!wallpaper.succeeded([0.1, 0.5]), "discard capture started before wallpaper change")
+check(!wallpaper.ready(at: 1.5, policy: policy()), "repeated writes respect capture minimum")
+wallpaper.started(at: 1.7)
+check(wallpaper.succeeded([0.3, 0.6]), "accept transitional colors")
+check(wallpaper.ready(at: 2.4, policy: policy()), "sample again after transition")
+wallpaper.started(at: 2.4)
+wallpaper.succeeded([0.8, 0.9])
+check(!wallpaper.ready(at: 14, policy: policy()) && wallpaper.ready(at: 14.5, policy: policy()) &&
+      !wallpaper.ready(at: 22, policy: policy(true)) && wallpaper.ready(at: 22.5, policy: policy(true)),
+      "resume previous stable intervals after wallpaper change")
+wallpaper.failed(at: 23)
+wallpaper.wallpaperChanged(at: 23.1)
+check(!wallpaper.ready(at: 23.9, policy: policy()) && wallpaper.ready(at: 24, policy: policy()),
+      "wallpaper respects capture failure backoff")
 cadence.succeeded([0.5, 0.1])
 check(cadence.ready(at: 3, policy: policy()), "unchanged median does not hide local change")
 for retry in [1,2,4,8,16,30,30] {

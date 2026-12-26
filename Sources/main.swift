@@ -263,6 +263,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let moved = lastRow.map { row.moved(from: $0) } ?? true
         let wasProjected = projection != nil
         if switched { switchDisplay(to: row.screen) }
+        if (lastRow == nil || switched) && controls.model.options.mode.needsScreen {
+            sampler.observeWallpaper { [weak self] in self?.sampleIfNeeded() }
+        }
 
         // Keep the measured row separate from the one-frame visual prediction.
         projection = nil
@@ -382,7 +385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard revision == generation, identities == apps, row == lastRow,
                       options.offset == controls.model.options.offset,
                       options.diameter == controls.model.options.diameter else { return }
-                sampler.accept(sample)
+                guard sampler.accept(sample) else { return }
                 detectedInset = sample.depth
                 if controls.model.native != sample.depth { controls.model.native = sample.depth }
                 appearance = sample.appearance

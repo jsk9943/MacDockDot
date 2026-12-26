@@ -10,8 +10,41 @@ struct ContrastSample {
 final class ContrastSampler {
     private var schedule = SampleSchedule()
     private var sampling = false
+    private var wallpaperSource: DispatchSourceFileSystemObject?
+    private var pendingRefresh: DispatchWorkItem?
 
-    func reset() { schedule = SampleSchedule() }
+    func reset() {
+        wallpaperSource?.cancel()
+        wallpaperSource = nil
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
+        schedule = SampleSchedule()
+    }
+
+    // The wallpaper store replaces its index atomically. Observe the directory
+    // without reading the index or the wallpaper. If unavailable, keep polling
+    // the Dock at its usual interval.
+    func observeWallpaper(onChange: @escaping () -> Void) {
+        guard wallpaperSource == nil else { return }
+        let store = URL.applicationSupportDirectory.appending(path: "com.apple.wallpaper/Store")
+        let fd = open(store.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
+        source.setCancelHandler { close(fd) }
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.schedule.wallpaperChanged(at: ProcessInfo.processInfo.systemUptime)
+            // Let the Dock start compositing the new background. Coalesce
+            // successive writes and use the existing tick for later samples.
+            self.pendingRefresh?.cancel()
+            let refresh = DispatchWorkItem(block: onChange)
+            self.pendingRefresh = refresh
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: refresh)
+        }
+        wallpaperSource = source
+        source.activate()
+    }
+
     func invalidateBrightness() { schedule.invalidateBrightness() }
 
     func begin(at now: Double, policy: TrackingPolicy, tracking: Bool, needsAppearance: Bool) -> Bool {
@@ -24,7 +57,7 @@ final class ContrastSampler {
 
     func finish() { sampling = false }
     func failed(at now: Double) { schedule.failed(at: now) }
-    func accept(_ sample: ContrastSample) { schedule.succeeded(sample.brightness) }
+    func accept(_ sample: ContrastSample) -> Bool { schedule.succeeded(sample.brightness) }
 
     // One strip supplies both contrast choices and all native-dot covers.
     func capture(_ row: DockRow, native: CGFloat?, cover: Bool, options: DotOptions,
