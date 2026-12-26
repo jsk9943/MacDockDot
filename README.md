@@ -60,17 +60,16 @@ MacDockDots는 Apple 공증을 받지 않아 macOS가 처음 실행할 때 개�
 
 ## 업데이트 및 재설치
 
-### 1.5.3으로 업데이트한 경우
+### 업데이트 후 설정과 권한
 
 기존 표시 설정은 유지됩니다. **점과 막대가 정상적으로 보이면 따로 할 일이 없습니다.** 최초 설정을 마친 뒤에는 Mac을 재시동해도 권한 안내창이 자동으로 열리지 않습니다.
 
-1.5.3에서는 앱 서명 방식이 바뀌어 macOS에서 권한을 다시 허용해야 할 수 있습니다. 업데이트 직후 필요한 권한이 없거나 접근이 거부된 기존 사용자에게만 **한 번** 안내합니다.
+앱 서명 방식이 바뀌면 macOS에서 권한을 다시 허용해야 할 수 있습니다. 메뉴 막대에 경고 삼각형이 보이면 **MacDockDots → 권한 확인…**을 여세요. 업데이트 후 권한 안내창이 나타나면 다음 중 하나를 선택하세요.
 
 - **권한 설정하기**를 누르면 현재 모드에서 확인할 권한을 안내합니다.
-- **나중에**를 누르면 창이 닫히고 메뉴 막대에 경고 삼각형이 남습니다. **MacDockDots → 권한 확인…**에서 언제든 이어서 설정할 수 있습니다.
-- 권한을 복구하면 경고가 사라지고 표시가 다시 시작됩니다. 이후 권한이 바뀌면 메뉴 막대에만 경고합니다.
+- **나중에**를 누르면 창이 닫힙니다. 메뉴 막대에서 언제든 이어서 설정할 수 있습니다.
 
-이미 허용했는데 점이 보이지 않으면 [권한 복구 방법](#이전-권한-등록이-남아-있을-때)을 확인하세요.
+권한을 복구하면 경고가 사라지고 표시가 다시 시작됩니다. 이미 허용했는데 점이 보이지 않으면 [권한 복구 방법](#이전-권한-등록이-남아-있을-때)을 확인하세요.
 
 ### 업데이트 확인과 자동 설치
 
@@ -97,7 +96,13 @@ MacDockDots는 Apple 공증을 받지 않아 macOS가 처음 실행할 때 개�
 
 메뉴 막대에서 **MacDockDots → 인디케이터 설정…**을 여세요. 미리보기에서 아이콘을 클릭하면 활성 앱 표시가 이동합니다. 해와 달 버튼으로 밝은 배경과 어두운 배경을 비교할 수 있습니다. 실제 앱이나 Mac의 화면 모드는 바뀌지 않습니다.
 
-<img src="docs/manual-colors.png" alt="수동 색상에서 활성 앱과 백그라운드 앱의 색상을 따로 고르는 디자인 탭" width="520">
+<img src="docs/manual-colors.png" alt="활성 앱 전환 애니메이션과 앱별 표시 색상을 설정하는 디자인 탭" width="520">
+
+### 활성 앱 전환 애니메이션
+
+**기본** 스타일에서 Dock 아이콘을 클릭하거나 ⌘Tab으로 앱을 전환하면 이전 앱의 막대가 가운데로 줄어들면서 새 앱의 점이 양쪽으로 늘어납니다. 모양과 색상, 불투명도가 0.16초 동안 함께 바뀝니다.
+
+**디자인 → 활성 앱 전환 애니메이션**은 기본으로 켜져 있습니다. 미리보기에서 아이콘을 번갈아 눌러 보세요. 스위치를 끄면 즉시 전환됩니다. 다른 스타일을 사용하거나 macOS의 **동작 줄이기**가 켜져 있으면 스위치가 비활성화되고 저장한 선택은 유지됩니다.
 
 ### 색상 모드
 
@@ -217,17 +222,16 @@ If MacDockDots is missing, choose **App Missing? → Copy MacDockDots Path** in 
 
 ## Updates and reinstallation
 
-### Updating to 1.5.3
+### Settings and permissions after an update
 
 Your display settings carry over. **If the dots and bar look right, you’re all set.** Once you finish setup, restarting your Mac won’t reopen the permissions guide.
 
-The app’s signature changed in 1.5.3, so macOS may require approval again. Existing users see a **one-time notice** only if the first check after updating confirms that a required permission is missing or denied.
+If the app’s signing method changes, macOS may ask you to grant access again. If you see a warning triangle in the menu bar, choose **MacDockDots → Check Permissions…**. If a permissions notice appears after an update, choose one of the following options.
 
 - **Set Up Permissions** opens the guide for your color mode.
-- **Later** closes the notice and leaves a warning triangle in the menu bar. Choose **MacDockDots → Check Permissions…** whenever you’re ready.
-- Indicators return and the warning clears when access is restored. Later permission issues only trigger a menu bar warning.
+- **Later** closes the notice. You can resume setup from the menu bar at any time.
 
-If you already granted access but the dots are missing, see [Repair a stale permission](#repair-a-stale-permission).
+The indicators return and the warning clears when you restore access. If you already granted access but the dots are missing, see [Repair a stale permission](#repair-a-stale-permission).
 
 ### Check for updates and enable automatic installation
 
@@ -254,7 +258,13 @@ If your version has no update menu, download the [latest release](https://github
 
 Open **MacDockDots → Indicator Settings…** in the menu bar. Click an icon in the preview to move the active indicator. Use the sun and moon to compare backgrounds. The preview leaves your actual apps and system appearance unchanged.
 
-<img src="docs/manual-colors.en.png" alt="Design tab with separate colors for the active app and background apps" width="520">
+<img src="docs/manual-colors.en.png" alt="Design tab with Animate App Switching and separate colors for active and background apps" width="520">
+
+### Animated app switching
+
+With **Standard** selected, click another app in the Dock or press ⌘Tab. The previous bar shrinks toward its center as the new dot expands in both directions. Shape, color and opacity change together over 0.16 seconds.
+
+**Design → Animate App Switching** is on by default. Click different icons in the preview to try it. Turn the switch off for instant changes. Other styles and the macOS **Reduce Motion** setting disable the switch without changing your saved preference.
 
 ### Color modes
 

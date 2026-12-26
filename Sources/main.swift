@@ -133,7 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let app = activated ?? NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         let active = Focus(path: app.bundleURL?.standardizedFileURL.path, bundleID: app.bundleIdentifier, title: app.localizedName)
-        if front != active { front = active; draw(restyle: true) }
+        if front != active {
+            front = active
+            draw(restyle: true, focusChanged: true)
+        }
     }
 
     @objc private func reload() {
@@ -352,10 +355,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         projection = nil
     }
 
-    private func draw(restyle: Bool, previous: [Int?]? = nil) {
+    private func draw(restyle: Bool, previous: [Int?]? = nil, focusChanged: Bool = false) {
         guard let row = lastRow, let native = detectedInset, let appearance else { return }
         overlay.show(row: row, native: native, options: controls.model.options, appearance: appearance,
-                     apps: apps, front: front, restyle: restyle, previous: previous,
+                     apps: apps, front: front, restyle: restyle, previous: previous, focusChanged: focusChanged,
                      projection: projection, bridgeJump: tracker.motion.deadline > clock && !environment.reduceMotion)
     }
 

@@ -147,7 +147,7 @@ final class Overlay {
     }
 
     func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
-              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?,
+              apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?, focusChanged: Bool,
               projection: DockProjection?, bridgeJump: Bool) {
         guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
               apps.count == row.icons.count else { return }
@@ -184,6 +184,8 @@ final class Overlay {
         while layers.count < apps.count { layers.append(makeLayers()) }
         let canvas = row.canvas
         let visible = panel.isVisible
+        let motionEnabled = applyStyle && visible && !changedScreen &&
+            options.animatesFocus(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let horizontal = row.edge == .bottom
         for i in layers.indices {
             let (mask, dot) = layers[i]
@@ -220,18 +222,54 @@ final class Overlay {
                 mask.bounds = CGRect(x: 0, y: 0, width: Appearance.patchSize, height: Appearance.patchSize)
                 mask.contentsScale = scale
                 mask.contents = appearance.patches[i]
-                dot.bounds = CGRect(origin: .zero, size: style.size)
-                dot.path = style.path
-                dot.fillColor = style.color.cgColor
-                dot.opacity = Float(style.opacity)
-                dot.strokeColor = style.border?.cgColor
-                dot.lineWidth = style.lineWidth(scale: scale)
-                dot.shadowColor = style.glow ? dot.fillColor : nil
-                dot.shadowOpacity = style.glow ? 0.9 : 0
-                dot.shadowPath = style.glow ? dot.path : nil
-                dot.contentsScale = scale
+                style.apply(to: dot, scale: scale, focusChanged: focusChanged, motionEnabled: motionEnabled)
             }
         }
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+}
+
+extension Mark {
+    // Animate the path and its bounds together so the center stays under the icon.
+    // Reversing mid-transition starts from the shape currently on screen.
+    func apply(to dot: CAShapeLayer, scale: CGFloat, focusChanged: Bool, motionEnabled: Bool) {
+        let bounds = CGRect(origin: .zero, size: size)
+        let path = self.path
+        let fill = color.cgColor
+        let stroke = border?.cgColor
+        if motionEnabled && focusChanged && !dot.bounds.isEmpty && dot.bounds != bounds {
+            let source = dot.presentation() ?? dot
+            func change(_ key: String, _ from: Any, _ to: Any) -> CABasicAnimation {
+                let animation = CABasicAnimation(keyPath: key)
+                animation.fromValue = from
+                animation.toValue = to
+                animation.duration = DotOptions.transitionDuration
+                return animation
+            }
+            var changes = [
+                change("bounds", source.bounds, bounds),
+                change("path", source.path ?? path, path),
+                change("fillColor", source.fillColor ?? fill, fill),
+                change("opacity", source.opacity, Float(opacity))
+            ]
+            if let stroke { changes.append(change("strokeColor", source.strokeColor ?? stroke, stroke)) }
+            let group = CAAnimationGroup()
+            group.animations = changes
+            group.duration = DotOptions.transitionDuration
+            group.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.65, 0.32, 1)
+            dot.add(group, forKey: "focus")
+        } else if !motionEnabled || dot.bounds != bounds {
+            dot.removeAnimation(forKey: "focus")
+        }
+        dot.bounds = bounds
+        dot.path = path
+        dot.fillColor = fill
+        dot.opacity = Float(opacity)
+        dot.strokeColor = stroke
+        dot.lineWidth = lineWidth(scale: scale)
+        dot.shadowColor = glow ? fill : nil
+        dot.shadowOpacity = glow ? 0.9 : 0
+        dot.shadowPath = glow ? path : nil
+        dot.contentsScale = scale
     }
 }

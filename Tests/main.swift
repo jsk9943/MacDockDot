@@ -147,6 +147,37 @@ for edge in [Edge.bottom, .left, .right] {
 }
 check(DotOptions(diameter: 10).length == 20, "automatic bar up to 20")
 check(DotOptions(barLength: 24).length == 20, "rendering limit")
+check(DotOptions().animatesFocus(reduceMotion: false), "animate by default")
+check(!DotOptions().animatesFocus(reduceMotion: true), "honor Reduce Motion")
+check(!DotOptions(animateFocus: false).animatesFocus(reduceMotion: false), "disable app switching animation")
+for style in IndicatorStyle.allCases where style != .standard {
+    check(!DotOptions(style: style).animatesFocus(reduceMotion: false), "only standard changes shape")
+}
+for edge in [Edge.bottom, .left, .right] {
+    let layer = CAShapeLayer()
+    let look = DotOptions(mode: .manual, barLength: 20)
+    let dot = Mark(active: false, edge: edge, ink: .white, options: look)
+    let bar = Mark(active: true, edge: edge, ink: .white, options: look)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    dot.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: true)
+    check(layer.animation(forKey: "focus") == nil, "first appearance is immediate")
+    bar.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: true)
+    let group = layer.animation(forKey: "focus") as? CAAnimationGroup
+    let changes = group?.animations as? [CABasicAnimation] ?? []
+    check(group?.duration == 0.16 && changes.map { $0.keyPath } ==
+          ["bounds", "path", "fillColor", "opacity", "strokeColor"], "synchronized shape and color")
+    check(layer.bounds.size == bar.size && layer.path == bar.path, "final geometry on each edge")
+    bar.apply(to: layer, scale: 2, focusChanged: false, motionEnabled: true)
+    check(layer.animation(forKey: "focus") != nil, "restyle preserves transition")
+    dot.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: true)
+    check(layer.animationKeys() == ["focus"] && layer.bounds.size == dot.size, "rapid reversal replaces animation")
+    bar.apply(to: layer, scale: 2, focusChanged: true, motionEnabled: false)
+    check(layer.animation(forKey: "focus") == nil && layer.bounds.size == bar.size, "immediate when disabled")
+    dot.apply(to: layer, scale: 2, focusChanged: false, motionEnabled: true)
+    check(layer.animation(forKey: "focus") == nil, "size change alone is immediate")
+    CATransaction.commit()
+}
 let normal = DockRow(screen: screen, edge: .bottom, icons: [
     CGRect(x: -900, y: 610, width: 48, height: 48), CGRect(x: -840, y: 610, width: 48, height: 48)])
 let enlarged = DockRow(screen: screen, edge: .bottom, icons: [
@@ -230,6 +261,7 @@ MainActor.assumeIsolated {
     displayed.offset = 3
     writer.update(displayed, from: old)
     displayed.perIconContrast = true
+    displayed.animateFocus = false
     writer.update(displayed, from: old)
     check(DotOptions.load(from: prefs) == displayed, "discrete choice flushes all pending changes")
     displayed.diameter = 9
@@ -343,12 +375,13 @@ let old = try JSONDecoder().decode(DotOptions.self, from: legacy)
 check(old == DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false), "1.4 backup defaults")
 let custom = DotOptions(contrast: 76, diameter: 8.5, offset: -2.5, dimBackground: false,
                         mode: .manual, style: .diamond, activeColor: RGB(0), backgroundColor: RGB(0xFA7127),
-                        activeSource: .accent, showBorder: false, barLength: 20, perIconContrast: true)
+                        activeSource: .accent, showBorder: false, barLength: 20, perIconContrast: true, animateFocus: false)
 try migration.prepare(custom)
 let savedData = try Data(contentsOf: migration.url)
 let keys = try JSONSerialization.jsonObject(with: savedData) as! [String: Any]
 check(Set(keys.keys) == Set(["contrast", "diameter", "offset", "dimBackground", "mode", "style",
-                              "activeColor", "backgroundColor", "activeSource", "showBorder", "barLength", "perIconContrast"]), "display preferences only")
+                              "activeColor", "backgroundColor", "activeSource", "showBorder", "barLength", "perIconContrast",
+                              "animateFocus"]), "display preferences only")
 try migration.restoreIfNeeded(prefs)
 check(DotOptions.load(from: prefs) == custom, "fill all missing display preferences")
 check(!FileManager.default.fileExists(atPath: migration.url.path), "one time migration")

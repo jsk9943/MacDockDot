@@ -26,6 +26,7 @@ final class ReplayControls {
     func showSetup() { Replay.setupCount += 1 }
     #if HAS_PERMISSION_MONITOR
     func setPermissionWarning(_ issue: PermissionMonitor.Issue?) { Replay.warning = issue }
+    func showUpdatePermissionNotice(for issue: PermissionMonitor.Issue) { Replay.setupCount += 1 }
     #endif
     #if HAS_DOCK_PROBE
     func checkDock(recheck: Bool = false) -> DockAccess.State { Replay.dockState }
