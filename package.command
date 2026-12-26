@@ -1,6 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}"
+source scripts/signing.zsh
+if [[ "${1:-}" == "--release" ]]; then
+    requireReleaseIdentity
+    export MACDOCKDOTS_SIGN_IDENTITY="$releaseIdentity"
+fi
 ./build.command --test
 ./build.command
 app=MacDockDots.app
@@ -24,6 +29,9 @@ hdiutil verify "$stage/$name.dmg"
 mkdir "$stage/mount"
 hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$stage/mount" "$stage/$name.dmg"
 codesign --verify --deep --strict "$stage/mount/$app"
+if [[ "${1:-}" == "--release" ]]; then
+    verifyReleaseIdentity "$stage/mount/$app"
+fi
 cmp "$app/Contents/Info.plist" "$stage/mount/$app/Contents/Info.plist"
 cmp "$app/Contents/MacOS/MacDockDots" "$stage/mount/$app/Contents/MacOS/MacDockDots"
 hdiutil detach -quiet "$stage/mount"
@@ -52,7 +60,8 @@ if [[ "${1:-}" == "--release" ]]; then
     swift -module-cache-path .build/cache scripts/verify-update.swift "$app/Contents/Info.plist" \
         "$release/appcast.xml" "$release/$name.dmg"
     # Keep the signed pair separate so a local test build won't replace its DMG.
-    out="$PWD/dist/v$version"
+    build=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
+    out="$PWD/dist/v$version/build-$build"
     mkdir -p "$out"
     mv "$release/$name.dmg" "$out/$name.dmg"
     mv "$release/appcast.xml" "$out/appcast.xml"
