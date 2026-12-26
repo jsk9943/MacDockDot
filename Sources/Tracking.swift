@@ -27,6 +27,7 @@ struct DockMotion {
     private var earliestStop = 0.0
     private var lastChange = 0.0
     private var pointerUntil = 0.0
+    private var lastMenuChange = -Double.infinity
     private(set) var rediscoverAt = Double.infinity
 
     mutating func appEvent(at now: Double) {
@@ -40,6 +41,18 @@ struct DockMotion {
 
     mutating func pointerMoved(at now: Double) { pointerUntil = now + 0.36 }
 
+    // Magnification can change even when the cursor is stationary.
+    mutating func menuChanged(at now: Double) { lastMenuChange = now }
+
+    func menuTransition(at now: Double) -> Bool { now - lastMenuChange < 0.5 }
+
+    // Keep full cadence through the first 120 ms and while icons move. Once
+    // stable, watch for a late change without querying every icon every frame.
+    func menuSettled(at now: Double) -> Bool {
+        menuTransition(at: now) && now - lastMenuChange >= 0.12 && now - lastChange >= 0.1 &&
+            now >= pointerUntil && now >= deadline
+    }
+
     mutating func moved(at now: Double) { lastChange = now }
 
     mutating func needsDiscovery(at now: Double) -> Bool {
@@ -49,7 +62,8 @@ struct DockMotion {
     }
 
     func tracking(at now: Double) -> Bool {
-        now < pointerUntil || (now < deadline && (now < earliestStop || now - lastChange < 0.12))
+        menuTransition(at: now) || now < pointerUntil ||
+            (now < deadline && (now < earliestStop || now - lastChange < 0.12))
     }
 
     func idleInterval(at now: Double, policy: TrackingPolicy) -> Double {
@@ -62,6 +76,7 @@ struct DockMotion {
     mutating func finish() {
         deadline = 0
         pointerUntil = 0
+        lastMenuChange = -.infinity
     }
 }
 

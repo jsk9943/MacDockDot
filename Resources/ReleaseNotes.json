@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.6.2",
+    "ko": {
+      "title": "Dock 메뉴를 열고 닫을 때 표시 위치 개선",
+      "changes": [
+        "Dock 아이콘을 우클릭하거나 Control 키를 누른 채 클릭하면 점과 막대가 바로 아이콘을 따라갑니다. 메뉴를 닫을 때도 마우스를 움직일 필요가 없습니다.",
+        "메뉴가 열리고 닫히는 동안에는 기존 앱 목록을 재사용하고, 아이콘이 멈추면 위치를 확인하는 횟수를 줄였습니다."
+      ]
+    },
+    "en": {
+      "title": "Faster indicator tracking for Dock menus",
+      "changes": [
+        "Dots and bars start following icons as soon as you right-click or Control-click a Dock icon. They also adjust when you dismiss the menu without moving the pointer.",
+        "MacDockDots reuses its app list while menus open and close, then checks positions less often once the icons settle."
+      ]
+    }
+  },
+  {
     "version": "1.6.1",
     "ko": {
       "title": "모든 스타일에서 앱 전환 애니메이션 지원",

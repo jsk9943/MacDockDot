@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import QuartzCore
 
 @MainActor
@@ -12,6 +13,8 @@ final class DockTracker: NSObject {
     private(set) var policy = TrackingPolicy.current(slowReads: false)
     private var budget = ReadBudget()
     private var mouseMonitor: Any?
+    private var menuObserver: AXObserver?
+    private var menuScreen: CGRect?
     private var lastPointerCheck = -Double.infinity
     private var screens = [CGRect]()
     private var edge = Edge.bottom
@@ -37,6 +40,11 @@ final class DockTracker: NSObject {
     func reset() {
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         mouseMonitor = nil
+        if let menuObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(menuObserver), .commonModes)
+        }
+        menuObserver = nil
+        menuScreen = nil
         stop()
         motion = DockMotion()
         pointer = .zero
@@ -48,25 +56,79 @@ final class DockTracker: NSObject {
         edge = environment.edge
         updatePolicy(at: now)
         if mouseMonitor == nil {
-            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
-                if self?.link == nil { self?.checkPointer() }
+            observeMenus(pid: environment.pid)
+            let events: NSEvent.EventTypeMask = [.mouseMoved, .rightMouseDown, .rightMouseUp, .leftMouseDown, .leftMouseUp]
+            mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+                if event.type == .mouseMoved {
+                    if self?.link == nil { self?.checkPointer() }
+                } else {
+                    self?.checkClick(event)
+                }
             }
         }
         if link == nil { checkPointer() }
         if link != nil && !motion.tracking(at: now) { stop(); onStop() }
     }
 
+    private func observeMenus(pid: pid_t) {
+        var observer: AXObserver?
+        guard AXObserverCreate(pid, { _, _, name, context in
+            guard let context else { return }
+            MainActor.assumeIsolated {
+                let tracker = Unmanaged<DockTracker>.fromOpaque(context).takeUnretainedValue()
+                tracker.menuChanged(opened: name as String == kAXMenuOpenedNotification)
+            }
+        }, &observer) == .success, let observer else { return }
+        let dock = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(dock, 0.08)
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        for name in [kAXMenuOpenedNotification, kAXMenuClosedNotification] {
+            AXObserverAddNotification(observer, dock, name as CFString, context)
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        menuObserver = observer
+    }
+
+    // Start on the press even if Dock posts its notification late or not at all.
+    // The next click can dismiss the menu well outside the Dock's tracking strip.
+    private func checkClick(_ event: NSEvent) {
+        let contextClick = event.type == .rightMouseDown ||
+            (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+        if contextClick, let screen = nearbyScreen(at: cursorLocation) {
+            menuScreen = screen
+            menuChanged(opened: true)
+        } else if menuScreen != nil {
+            menuChanged(opened: event.type == .rightMouseUp || event.type == .leftMouseUp)
+        }
+    }
+
+    private func menuChanged(opened: Bool) {
+        pointer = cursorLocation
+        let screen = menuScreen ?? nearbyScreen(at: pointer) ?? screens.first
+        menuScreen = opened ? screen : nil
+        motion.menuChanged(at: clock)
+        begin(on: screen)
+    }
+
+    private var cursorLocation: CGPoint {
+        let location = NSEvent.mouseLocation
+        return CGPoint(x: location.x, y: (screens.first?.height ?? 0) - location.y)
+    }
+
+    private func nearbyScreen(at cursor: CGPoint) -> CGRect? {
+        screens.first {
+            edge.strip(on: $0, icons: [$0]).insetBy(dx: -145, dy: -145).contains(cursor)
+        }
+    }
+
     private func checkPointer() {
         let now = clock
-        guard let primary = screens.first, link != nil || now - lastPointerCheck >= 1.0 / 60 else { return }
+        guard link != nil || now - lastPointerCheck >= 1.0 / 60 else { return }
         lastPointerCheck = now
-        let location = NSEvent.mouseLocation
-        let cursor = CGPoint(x: location.x, y: primary.height - location.y)
+        let cursor = cursorLocation
         guard cursor != pointer else { return }
         pointer = cursor
-        guard let screen = screens.first(where: {
-            edge.strip(on: $0, icons: [$0]).insetBy(dx: -145, dy: -145).contains(cursor)
-        }) else { return }
+        guard let screen = nearbyScreen(at: cursor) else { return }
         motion.pointerMoved(at: now)
         if link == nil { begin(on: screen) }
     }
@@ -102,6 +164,7 @@ final class DockTracker: NSObject {
         }
         guard now - lastFrame >= 0.8 / Double(policy.fps) else { return }
         checkPointer()
+        if motion.menuSettled(at: now) && now - lastFrame < 0.045 { return }
         onRead()
     }
 }

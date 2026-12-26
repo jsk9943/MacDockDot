@@ -58,9 +58,13 @@ actor DockReader {
         return !active.isEmpty
     }
 
-    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String: String], force: Bool, discoveryInterval: Double) -> Observation {
+    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String: String], force: Bool,
+              discoveryInterval: Double, menuTransition: Bool = false) -> Observation {
         let now = ProcessInfo.processInfo.systemUptime
-        if force || pid != lastPID || targets.isEmpty || now - lastDiscovery >= discoveryInterval {
+        // Defer only the periodic inventory while Dock is building a menu.
+        // App events, a new Dock process and invalid AX items still take priority.
+        let periodic = !menuTransition && now - lastDiscovery >= discoveryInterval
+        if force || pid != lastPID || targets.isEmpty || !lastDiscovery.isFinite || periodic {
             guard discover(pid, running: running) else { return .unavailable }
             lastPID = pid
             lastDiscovery = now
@@ -70,7 +74,10 @@ actor DockReader {
         for (item, focus) in targets {
             var raw: CFArray?
             var p = CGPoint.zero, s = CGSize.zero
-            guard AXUIElementCopyMultipleAttributeValues(item, geometry, [], &raw) == .success,
+            let status = AXUIElementCopyMultipleAttributeValues(item, geometry, [], &raw)
+            // A busy Dock can time out without invalidating any of its items.
+            if menuTransition && status == .cannotComplete { return .unavailable }
+            guard status == .success,
                   let fields = raw as? [AnyObject], fields.count == 2,
                   decode(fields[0], type: .cgPoint, into: &p),
                   decode(fields[1], type: .cgSize, into: &s) else {
