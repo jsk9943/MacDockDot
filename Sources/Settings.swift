@@ -434,6 +434,7 @@ private struct UpdateSettings: View {
                     Text(AppInfo.version).foregroundStyle(.secondary)
                 }
                 Spacer()
+                ReleaseNotesButton()
                 Button(updates.available.map { L("버전 %@ 보기…", $0) } ?? L("지금 확인…")) {
                     updates.check()
                 }.buttonStyle(.borderedProminent).disabled(!updates.canCheck)

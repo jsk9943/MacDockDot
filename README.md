@@ -133,6 +133,7 @@ macOS 27.3.1에서 **앱 선택**으로 Dock만 허용하면 권한 확인을 �
 
 **1.5.0 빌드 13부터 앱 안에서 업데이트할 수 있습니다.** 이전 빌드를 쓰고 있다면 아래 방법으로 한 번 직접 교체하세요. 기존 표시 설정은 유지됩니다.
 
+- **인디케이터 설정… → 업데이트 → 업데이트 내역** 또는 **MacDockDots 정보 → 업데이트 내역**에서 버전별 변경 사항을 볼 수 있습니다. 현재 버전은 펼쳐져 있으며, 이전 버전은 제목을 눌러 확인하세요. 인터넷 연결 없이도 이용할 수 있습니다.
 - **수동 확인**은 메뉴 막대의 **MacDockDots → 업데이트 확인…** 또는 **인디케이터 설정… → 업데이트 → 지금 확인…**을 누르세요. 자동 확인을 꺼도 사용할 수 있습니다.
 - **자동으로 업데이트 확인**을 켜면 앱 실행 중 하루 한 번을 기준으로 GitHub 최신 정식 릴리스를 확인합니다. 메뉴 막대 아이콘이 다운로드 화살표로 바뀌면 메뉴에서 새 버전을 확인하세요.
 - **자동으로 다운로드 및 설치**를 함께 켜면 새 버전을 미리 받아 앱 종료 시 설치합니다. macOS가 승인을 요청할 수 있습니다. 자동 확인을 끄면 자동 설치도 꺼집니다. 처음에는 두 옵션 모두 꺼져 있습니다.
@@ -330,6 +331,7 @@ A login item may still point to an older copy after the app moves.
 
 **In-app updates are available from 1.5.0 build 13.** For an older build, replace the app manually once. Your display settings carry over.
 
+- Open **Indicator Settings… → Updates → Release Notes** or **About MacDockDots → Release Notes** to browse changes offline. The current version opens expanded. Select an older version to see its changes.
 - Select **MacDockDots → Check for Updates…** or **Indicator Settings… → Updates → Check Now…** at any time.
 - Enable **Automatically check for updates** to check the latest stable GitHub release about once a day while the app runs. A download arrow in the menu bar signals an available update.
 - **Automatically download and install** downloads the update in advance and installs it when you quit. macOS may ask for approval. Turning off automatic checks also disables automatic installation. Both start off.

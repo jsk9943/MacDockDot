@@ -1,0 +1,201 @@
+[
+  {
+    "version": "1.5.2",
+    "ko": {
+      "title": "아이콘별 자동 대비와 성능 개선",
+      "changes": [
+        "디자인 → 대비 기준에서 ‘아이콘별’을 선택하면 각 아이콘 주변의 밝기에 맞춰 색상이 바뀝니다. 기본값은 ‘Dock 전체’입니다.",
+        "Dock이 다른 모니터로 이동할 때 새 화면의 좌표를 바로 사용해 표시 지연을 줄였습니다.",
+        "아이콘 위치와 배경 밝기가 일정하면 조회와 화면 캡처 횟수를 줄입니다. 캡처가 계속 실패하면 재시도 간격을 늘립니다.",
+        "슬라이더 조작은 즉시 화면에 반영하고, 변경한 설정만 모아서 저장합니다.",
+        "설정의 업데이트 탭과 앱 정보에서 이전 버전의 변경 사항을 오프라인으로 볼 수 있습니다."
+      ]
+    },
+    "en": {
+      "title": "Per-icon contrast and performance",
+      "changes": [
+        "Choose Design → Contrast Scope → Per Icon to match each indicator to its local background. Entire Dock remains the default.",
+        "Indicators use the new coordinates as soon as the Dock moves to another display, reducing delays.",
+        "The app checks positions and captures the Dock less often when icons and brightness stay steady. It also waits longer between repeated capture failures.",
+        "Slider adjustments appear immediately. The app saves only changed settings, grouping rapid adjustments together.",
+        "View the full version history offline in Updates or About MacDockDots."
+      ]
+    }
+  },
+  {
+    "version": "1.5.1",
+    "ko": {
+      "title": "한국어와 영어 지원",
+      "changes": [
+        "처음 실행할 때나 일반 설정에서 한국어와 영어를 선택할 수 있습니다. 언어는 즉시 바뀌고 다음 실행에도 유지됩니다.",
+        "앱 정보에서 개인정보 처리방침과 오픈소스 라이선스를 읽고 GitHub에서 버그를 제보할 수 있습니다."
+      ]
+    },
+    "en": {
+      "title": "Korean and English support",
+      "changes": [
+        "Choose Korean or English at first launch or in General settings. Changes take effect immediately and persist across launches.",
+        "About MacDockDots now includes the privacy policy, open-source licenses and a link to report bugs on GitHub."
+      ]
+    }
+  },
+  {
+    "version": "1.5.0",
+    "ko": {
+      "title": "인디케이터 디자인과 앱 업데이트",
+      "changes": [
+        "설정 화면을 개편하고 인디케이터 스타일 6종과 테두리, 막대 길이 조절 기능을 추가했습니다.",
+        "수동 색상 모드에서는 화면 기록 권한 없이 활성 앱과 백그라운드 앱의 색상을 직접 고를 수 있습니다.",
+        "앱에서 새 버전을 확인하고 자동 확인과 자동 설치를 각각 설정할 수 있습니다."
+      ]
+    },
+    "en": {
+      "title": "Indicator styles and in-app updates",
+      "changes": [
+        "Redesigned settings with six indicator styles, optional borders and adjustable bar length.",
+        "Manual Colors lets you choose active and background colors without granting Screen Recording access.",
+        "Check for new versions in the app and choose whether to check and install updates automatically."
+      ]
+    }
+  },
+  {
+    "version": "1.4.2",
+    "ko": {
+      "title": "Dock 확대 시 위치 예측",
+      "changes": [
+        "마우스를 빠르게 움직일 때 아이콘별 이동 속도로 다음 위치를 예측해 인디케이터가 더 가깝게 따라가도록 했습니다.",
+        "마우스가 멈추거나 방향이 바뀌면 실제 위치를 사용합니다. 저전력 모드나 발열이 심한 상태에서는 예측을 끕니다."
+      ]
+    },
+    "en": {
+      "title": "Smoother Dock magnification",
+      "changes": [
+        "During fast pointer movements, indicators follow magnified icons more closely by predicting each icon’s next position.",
+        "Prediction stops when the pointer pauses or changes direction. It also turns off in Low Power Mode or under high thermal pressure."
+      ]
+    }
+  },
+  {
+    "version": "1.4.1",
+    "ko": {
+      "title": "앱 실행과 종료 시 표시 개선",
+      "changes": [
+        "앱을 열거나 종료할 때 기존 인디케이터가 Dock 아이콘의 이동을 부드럽게 따라가도록 개선했습니다.",
+        "저전력 모드나 발열이 심한 상태에서는 추적 속도를 낮추고, 화면이 꺼지면 주기적인 확인을 멈춥니다.",
+        "로그인 항목이 이전 앱 사본을 가리켜 자동 실행이 실패할 수 있는 문제를 수정했습니다."
+      ]
+    },
+    "en": {
+      "title": "Smoother app launches and quits",
+      "changes": [
+        "Existing indicators follow moving Dock icons more smoothly when apps open or quit.",
+        "Tracking slows down in Low Power Mode or under high thermal pressure. Periodic checks stop when the display sleeps.",
+        "Fixed a launch-at-login issue where macOS could point to an older copy of the app."
+      ]
+    }
+  },
+  {
+    "version": "1.4.0",
+    "ko": {
+      "title": "단계별 권한 안내",
+      "changes": [
+        "Dock 접근과 화면 기록 권한을 순서대로 설정할 수 있도록 그림과 함께 단계별 안내를 제공합니다.",
+        "앱 아이콘과 메뉴 막대 아이콘을 새롭게 디자인했습니다."
+      ]
+    },
+    "en": {
+      "title": "Step-by-step permission guide",
+      "changes": [
+        "An illustrated guide walks you through granting Dock access and Screen Recording permission.",
+        "Updated the app and menu bar icons."
+      ]
+    }
+  },
+  {
+    "version": "1.3.0",
+    "ko": {
+      "title": "로그인 시 자동 실행과 재설치",
+      "changes": [
+        "설정에서 로그인 시 자동 실행을 켜거나 끌 수 있습니다.",
+        "재설치할 때 표시 설정을 백업하고 복원하거나, 앱을 제거하기 전에 설정과 로그인 항목을 지울 수 있습니다."
+      ]
+    },
+    "en": {
+      "title": "Launch at login and reinstallation",
+      "changes": [
+        "Turn launch at login on or off in settings.",
+        "Back up and restore display preferences when reinstalling, or clear preferences and the login item before removal."
+      ]
+    }
+  },
+  {
+    "version": "1.2.1",
+    "ko": {
+      "title": "권한 설정 열기 수정",
+      "changes": [
+        "macOS 27.3에서 권한 안내 버튼을 눌러도 시스템 설정이 열리지 않던 문제를 수정했습니다."
+      ]
+    },
+    "en": {
+      "title": "Permission settings fix",
+      "changes": [
+        "Fixed an issue on macOS 27.3 where the permission buttons could fail to open System Settings."
+      ]
+    }
+  },
+  {
+    "version": "1.2.0",
+    "ko": {
+      "title": "활성 앱 구분과 점 크기 조절",
+      "changes": [
+        "활성 앱은 짧은 막대, 백그라운드 앱은 원형 점으로 구분합니다. 점 크기는 3~10pt 범위에서 조절할 수 있습니다.",
+        "Dock 전체의 밝기를 기준으로 색상을 통일하고, 기본 점 주변의 배경을 복원해 잔상을 줄였습니다.",
+        "앱을 응용 프로그램 폴더로 끌어 설치할 수 있도록 DMG를 제공하기 시작했습니다."
+      ]
+    },
+    "en": {
+      "title": "Active app bar and adjustable dot size",
+      "changes": [
+        "A short bar marks the active app and dots mark background apps. Dot size is adjustable from 3 to 10 pt.",
+        "Indicators use a shared color based on Dock brightness. Improved background restoration reduces traces of the original dots.",
+        "Added a DMG for drag-and-drop installation into Applications."
+      ]
+    }
+  },
+  {
+    "version": "1.1.0",
+    "ko": {
+      "title": "인디케이터 설정과 미리보기",
+      "changes": [
+        "대비와 점 위치를 조절하고 백그라운드 앱의 대비를 절반으로 낮출 수 있습니다.",
+        "밝은 배경과 어두운 배경에서 변경 사항을 미리 볼 수 있습니다. 설정은 자동으로 저장됩니다.",
+        "위치 추적과 밝기 측정을 분리해 Dock 확대 시 인디케이터의 움직임을 개선했습니다."
+      ]
+    },
+    "en": {
+      "title": "Indicator settings and live preview",
+      "changes": [
+        "Adjust contrast and dot position, and optionally halve the contrast for background apps.",
+        "Preview changes on light and dark backgrounds. Preferences are saved automatically.",
+        "Separated position tracking from brightness sampling for smoother Dock magnification."
+      ]
+    }
+  },
+  {
+    "version": "1.0.0",
+    "ko": {
+      "title": "MacDockDots 첫 버전",
+      "changes": [
+        "실행 중인 앱의 Dock 아이콘 주변이 어두우면 흰 점을, 밝으면 검은 점을 표시합니다.",
+        "메뉴 막대에서 점 위치를 조절하거나 표시를 일시 정지할 수 있습니다. 기존 macOS Dock 설정은 유지됩니다."
+      ]
+    },
+    "en": {
+      "title": "First version of MacDockDots",
+      "changes": [
+        "Running apps get white dots against dark backgrounds and black dots against light backgrounds.",
+        "Adjust dot positions or pause indicators from the menu bar. Your macOS Dock settings stay unchanged."
+      ]
+    }
+  }
+]
