@@ -75,7 +75,7 @@ struct DotOptions: Equatable, Codable {
     var animateFocus = true
 
     func animatesFocus(reduceMotion: Bool) -> Bool {
-        style == .standard && animateFocus && !reduceMotion
+        animateFocus && !reduceMotion
     }
 
     static func load(from preferences: UserDefaults = .standard) -> Self {
@@ -316,26 +316,35 @@ struct Mark {
 
     // Use the same even-odd fill for the preview and the overlay. Keep a
     // transparent center in outlined shapes, including on patterned Docks.
-    var path: CGPath { path(in: CGRect(origin: .zero, size: size)) }
+    var path: CGPath { path(active: active, forAnimation: false) }
 
-    func path(in rect: CGRect) -> CGPath {
+    func path(active: Bool, forAnimation: Bool) -> CGPath {
+        let rect = CGRect(origin: .zero, size: size)
         let path = CGMutablePath()
         func diamond(_ r: CGRect) {
             path.move(to: CGPoint(x: r.midX, y: r.minY))
             path.addLine(to: CGPoint(x: r.maxX, y: r.midY))
             path.addLine(to: CGPoint(x: r.midX, y: r.maxY))
             path.addLine(to: CGPoint(x: r.minX, y: r.midY))
+            // An implicit closing edge can split off when the inner diamond
+            // collapses. Keep four explicit edges even at zero size.
+            if forAnimation { path.addLine(to: CGPoint(x: r.midX, y: r.minY)) }
             path.closeSubpath()
         }
         let d = min(rect.width, rect.height)
+        // Match path elements during interpolation only. A collapsed subpath
+        // can otherwise change the fill test at the exact center of a mark.
+        let center = CGRect(x: rect.midX, y: rect.midY, width: 0, height: 0)
         switch style {
         case .ring:
             path.addEllipse(in: rect)
             path.addEllipse(in: rect.insetBy(dx: d * 0.18, dy: d * 0.18))
             if active { path.addEllipse(in: rect.insetBy(dx: d * 0.32, dy: d * 0.32)) }
+            else if forAnimation { path.addEllipse(in: center) }
         case .diamond:
             diamond(rect)
             if !active { diamond(rect.insetBy(dx: d * 0.22, dy: d * 0.22)) }
+            else if forAnimation { diamond(center) }
         default:
             path.addRoundedRect(in: rect, cornerWidth: d / 2, cornerHeight: d / 2)
         }

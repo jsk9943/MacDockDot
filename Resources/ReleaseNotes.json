@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.6.1",
+    "ko": {
+      "title": "모든 스타일에서 앱 전환 애니메이션 지원",
+      "changes": [
+        "클래식은 점이 살짝 커졌다 작아지고, 미니멀은 선의 길이와 두께가 바뀝니다. 네온은 빛이 번지고, 링은 가운데 점이 나타나며, 다이아몬드는 안쪽이 채워집니다.",
+        "디자인에서 스타일을 고르고 미리보기 아이콘을 번갈아 눌러 보세요. 기존 애니메이션 설정과 macOS의 동작 줄이기가 모든 스타일에 적용됩니다."
+      ]
+    },
+    "en": {
+      "title": "Animated app switching for every style",
+      "changes": [
+        "Classic dots pulse, Minimal lines change length and thickness, and Neon glows flare briefly. A center dot appears in Ring, and Diamond fills in.",
+        "Choose a style in Design and click different icons in the preview. All styles respect your existing Animate App Switching preference and macOS Reduce Motion setting."
+      ]
+    }
+  },
+  {
     "version": "1.6.0",
     "ko": {
       "title": "활성 앱 전환 애니메이션",

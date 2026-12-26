@@ -130,7 +130,7 @@
 "인디케이터 스타일" = "Indicator Style";
 "활성 앱 전환 애니메이션" = "Animate App Switching";
 "macOS의 동작 줄이기가 켜져 있어 애니메이션을 표시하지 않습니다." = "Animations are off because Reduce Motion is enabled in macOS.";
-"기본 스타일에서 앱을 전환하면 점과 막대가 부드럽게 바뀝니다." = "In the Standard style, dots and bars smoothly change shape when you switch apps.";
+"앱을 전환할 때 선택한 스타일에 맞는 효과를 표시합니다." = "Animate the selected indicator style when you switch apps.";
 "테두리" = "Border";
 "색상" = "Colors";
 "수동 색상" = "Manual Colors";
