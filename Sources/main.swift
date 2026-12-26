@@ -240,7 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard revision == generation else { return }
             let result = await reader.read(pid: environment.pid, screens: environment.screens, edge: environment.edge,
                                            running: environment.running, force: force,
-                                           discoveryInterval: tracker.policy.discoveryInterval)
+                                           discoveryInterval: tracker.policy.discoveryInterval,
+                                           menuTransition: tracker.motion.menuTransition(at: started))
             guard revision == generation else { return }
             if tracker.link != nil && !force { tracker.recordRead(seconds: clock - started, at: clock) }
             switch result {

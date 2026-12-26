@@ -76,8 +76,31 @@ enum Replay {
     static var start = 0.0
     static var offsets = 0
     static var mouse: ((NSEvent?) -> Void)?
+    static var menuChanged: ((Bool) -> Void)?
+    static var menuOpen = false
+    static var menuPointer = CGPoint(x: 700, y: 24)
+
+    static func event(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: pointer, modifierFlags: flags, timestamp: 0,
+                          windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+    }
+
+    static func monitor(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> Void) -> Any {
+        mouse = { input in
+            let input = input ?? event(.mouseMoved)
+            if mask.contains(NSEvent.EventTypeMask(type: input.type)) { handler(input) }
+        }
+        return mask
+    }
+
+    static func removeMonitor(_ monitor: Any) {
+        mouse = nil
+        menuChanged = nil
+    }
+
     static var sweeping: Bool { scenario == "sweep" || scenario == "sweep-low" }
     static var pointer: CGPoint {
+        if scenario == "menu" { return menuPointer }
         guard sweeping, start.isFinite else { return CGPoint(x: 700, y: 450) }
         let t = ProcessInfo.processInfo.systemUptime - start
         return CGPoint(x: 720 + 400 * sin(2 * .pi * t), y: 24)
@@ -126,8 +149,13 @@ enum Replay {
 }
 
 actor ReplayReader {
-    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String:String], force: Bool, discoveryInterval: Double = 1.2) -> Observation {
+    func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String:String], force: Bool,
+              discoveryInterval: Double = 1.2, menuTransition: Bool = false) -> Observation {
         Replay.reads += 1
+        if Replay.scenario == "menu" {
+            let icon = CGRect(x: Replay.menuOpen ? 690 : 670, y: 850, width: 48, height: 48)
+            return .visible(DockRow(screen: screens[0], edge: edge, icons: [icon]), [Replay.base[0]])
+        }
         if Replay.displayTest {
             let screen = screens[Replay.secondDisplay ? 1 : 0]
             let icon = CGRect(x: screen.minX + 150, y: screen.maxY - 50, width: 48, height: 48)
@@ -217,6 +245,47 @@ final class ReplayLink {
         Replay.start = .infinity
         app.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.2))
+        if Replay.scenario == "menu" {
+            let initialReads = Replay.reads
+            func wait(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+            func transition(_ trigger: () -> Void) {
+                let reads = Replay.reads
+                trigger()
+                wait(0.08)
+                precondition(Replay.reads > reads, "menu event waited for idle polling")
+                // Dock starts moving after the initial read, without a mouse move.
+                let draws = Replay.draws
+                Replay.menuOpen.toggle()
+                wait(0.1)
+                precondition(Replay.draws > draws, "missed Dock movement after menu event")
+                wait(0.4)
+                let settled = Replay.reads
+                wait(0.1)
+                precondition(Replay.reads == settled, "still tracking a stationary menu")
+            }
+            transition {
+                Replay.mouse?(Replay.event(.rightMouseDown))
+                Replay.mouse?(Replay.event(.rightMouseUp))
+            }
+            Replay.menuPointer.y = 400
+            transition { Replay.mouse?(Replay.event(.leftMouseDown)) }
+            Replay.menuPointer.y = 24
+            transition {
+                Replay.mouse?(Replay.event(.leftMouseDown, flags: .control))
+                Replay.mouse?(Replay.event(.leftMouseUp))
+            }
+            Replay.menuPointer.y = 400
+            transition { Replay.menuChanged?(false) }
+            transition { Replay.menuChanged?(true) }
+            transition { Replay.menuChanged?(false) }
+            let reads = Replay.reads
+            Replay.mouse?(Replay.event(.rightMouseDown))
+            Replay.mouse?(Replay.event(.leftMouseDown))
+            wait(0.08)
+            precondition(Replay.reads == reads, "unrelated clicks restarted tracking")
+            print("Passed stationary Dock menu, Control-click, outside click and AX open/close checks (\(reads - initialReads) reads across 6 transitions)")
+            return
+        }
         #if HAS_DOCK_PROBE
         #if HAS_PER_ICON_CONTRAST
         if Replay.displayTest {
