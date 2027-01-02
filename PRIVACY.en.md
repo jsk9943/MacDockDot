@@ -1,6 +1,6 @@
 # MacDockDots Privacy Policy
 
-Version 1.6.3 · Effective December 27, 2026 · Developer [jsk9943](https://github.com/jsk9943)
+Version 1.6.4 · Effective January 2, 2027 · Developer [jsk9943](https://github.com/jsk9943)
 
 MacDockDots processes information on your Mac to highlight the active app and other running apps in the Dock. **It never saves screen images or lists of running apps to disk or sends them off your Mac.** There are no accounts, ads, usage reports or third-party analytics.
 
@@ -16,6 +16,8 @@ In Auto Contrast mode, MacDockDots resamples the Dock when macOS reports changes
 
 **System and app information**
 MacDockDots uses app names, bundle identifiers, install paths, the active app, Dock settings, display layout and pointer position to identify the active app, place indicators and adjust refresh timing. It uses mouse clicks and Dock menu notifications to align indicators as menus open and close.
+
+When macOS reports a change of desktop, MacDockDots briefly checks Dock icon positions more often.
 
 **Manual Colors never requests Screen Recording or captures the screen.** Both modes need Dock access. Switching to Manual Colors stops brightness sampling. macOS keeps permissions you have already granted until you revoke them.
 

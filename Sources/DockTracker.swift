@@ -5,11 +5,12 @@ import QuartzCore
 @MainActor
 final class DockTracker: NSObject {
     var onRead: () -> Void = {}
-    var onStop: () -> Void = {}
+    var onStop: (_ trackedSpaceChange: Bool) -> Void = { _ in }
     var motion = DockMotion()
     var lastFrame = -Double.infinity
     private(set) var pointer = CGPoint.zero
     private(set) var link: CADisplayLink?
+    private var linkedScreen: CGRect?
     private(set) var policy = TrackingPolicy.current(slowReads: false)
     private var budget = ReadBudget()
     private var mouseMonitor: Any?
@@ -18,6 +19,9 @@ final class DockTracker: NSObject {
     private var lastPointerCheck = -Double.infinity
     private var screens = [CGRect]()
     private var edge = Edge.bottom
+    private var magnification = false
+    private var nearEdge = false
+    private var pointerScreen: CGRect?
     private var clock: Double { ProcessInfo.processInfo.systemUptime }
 
     private var frameRateRange: CAFrameRateRange {
@@ -48,12 +52,15 @@ final class DockTracker: NSObject {
         stop()
         motion = DockMotion()
         pointer = .zero
+        nearEdge = false
+        pointerScreen = nil
         lastPointerCheck = -.infinity
     }
 
     func poll(_ environment: DockEnvironment, at now: Double) {
         screens = environment.screens
         edge = environment.edge
+        magnification = environment.magnification
         updatePolicy(at: now)
         if mouseMonitor == nil {
             observeMenus(pid: environment.pid)
@@ -67,7 +74,7 @@ final class DockTracker: NSObject {
             }
         }
         if link == nil { checkPointer() }
-        if link != nil && !motion.tracking(at: now) { stop(); onStop() }
+        if link != nil && !motion.tracking(at: now) { finishTracking() }
     }
 
     private func observeMenus(pid: pid_t) {
@@ -127,9 +134,25 @@ final class DockTracker: NSObject {
         lastPointerCheck = now
         let cursor = cursorLocation
         guard cursor != pointer else { return }
+        let previousScreen = pointerScreen, previous = pointer
         pointer = cursor
-        guard let screen = nearbyScreen(at: cursor) else { return }
-        motion.pointerMoved(at: now)
+        let screen = nearbyScreen(at: cursor)
+        pointerScreen = screen
+        func distance(_ point: CGPoint, _ display: CGRect) -> CGFloat {
+            abs(edge.gap(from: CGRect(origin: point, size: .zero), on: display))
+        }
+        // Fast tracking is still needed at the edge for auto-hide, even
+        // without magnification. Further away a stationary row can coast.
+        let gap = screen.map { distance(cursor, $0) } ?? .infinity
+        nearEdge = gap <= Edge.stripDepth
+        // A pointer can leave from the middle of an icon without crossing
+        // the narrow strip that triggers auto-show.
+        if let previousScreen, !nearEdge, gap > distance(previous, previousScreen) {
+            motion.leftEdge(at: now)
+            if screen == nil, link == nil, motion.tracking(at: now) { begin(on: previousScreen) }
+        }
+        guard let screen else { return }
+        motion.pointerMoved(at: now, nearEdge: nearEdge)
         if link == nil { begin(on: screen) }
     }
 
@@ -139,6 +162,7 @@ final class DockTracker: NSObject {
     }
 
     func bind(to rect: CGRect) {
+        guard linkedScreen != rect else { return }
         guard let index = screens.firstIndex(of: rect),
               let screen = NSScreen.screens.dropFirst(index).first else { return }
         link?.invalidate()
@@ -146,25 +170,30 @@ final class DockTracker: NSObject {
         display.preferredFrameRateRange = frameRateRange
         display.add(to: .main, forMode: .common)
         link = display
+        linkedScreen = rect
     }
 
     func stop() {
         link?.invalidate()
         link = nil
+        linkedScreen = nil
         motion.finish()
         lastFrame = -.infinity
     }
 
+    private func finishTracking() {
+        let trackedSpaceChange = motion.trackedSpaceChange
+        stop()
+        onStop(trackedSpaceChange)
+    }
+
     @objc private func frame() {
         let now = clock
-        guard motion.tracking(at: now) else {
-            stop()
-            onStop()
-            return
-        }
+        guard motion.tracking(at: now) else { finishTracking(); return }
         guard now - lastFrame >= 0.8 / Double(policy.fps) else { return }
         checkPointer()
-        if motion.menuSettled(at: now) && now - lastFrame < 0.045 { return }
+        if now - lastFrame < motion.transitionInterval(at: now) { return }
+        if !magnification, !nearEdge, now - lastFrame < 0.08, motion.canThrottlePointer(at: now) { return }
         onRead()
     }
 }

@@ -20,13 +20,45 @@ enum Observation {
     case unavailable
 }
 
+// Only a verified owner can vouch for later frames. If the provider doesn't
+// implement hit testing, use geometry and periodically probe its capability.
+struct DockVisibility {
+    private var probeAfter = -Double.infinity
+    private var missedHit = false
+
+    func needsProbe(at now: Double) -> Bool { now >= probeAfter }
+    mutating func invalidate() { probeAfter = -.infinity }
+
+    mutating func failure(_ status: AXError, owner: pid_t?, dock: pid_t, at now: Double,
+                          transition: Bool = false) -> Observation? {
+        invalidate()
+        if status == .noValue {
+            // A moving icon can miss one hit test. Confirm on the next read.
+            if missedHit { return .hidden }
+            missedHit = true
+            return .unavailable
+        }
+        missedHit = false
+        if status != .notImplemented {
+            guard status == .success, let owner else { return .unavailable }
+            guard owner == dock else { return .hidden }
+        }
+        // A full-screen window can cover the Dock before its AX frames move.
+        probeAfter = now + (transition && status == .success ? 0.07 : 0.15)
+        return nil
+    }
+}
+
 // The slow path discovers apps. The display-linked path only reads the geometry
 // of previously discovered running items, with at most one read in flight.
 actor DockReader {
     private var targets: [(AXUIElement, Focus)] = []
     private var lastPID: pid_t = 0
     private var lastDiscovery = -Double.infinity
-    private var lastVisibilityCheck = -Double.infinity
+    private var discoveryPID: pid_t = 0
+    private var retryDiscoveryAt = -Double.infinity
+    private var offscreen = false
+    private var visibility = DockVisibility()
     private let geometry = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
     private let identity = [kAXSubroleAttribute, kAXIsApplicationRunningAttribute, kAXURLAttribute, kAXTitleAttribute] as CFArray
 
@@ -58,25 +90,61 @@ actor DockReader {
         return !active.isEmpty
     }
 
+    private func visibilityFailure(at point: CGPoint, pid: pid_t, now: Double, transition: Bool) -> Observation? {
+        guard visibility.needsProbe(at: now) else { return nil }
+        let dock = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(dock, 0.12)
+        var hit: AXUIElement?
+        let status = AXUIElementCopyElementAtPosition(dock, Float(point.x), Float(point.y), &hit)
+        var owner: pid_t?
+        var value: pid_t = 0
+        if status == .success, let hit, AXUIElementGetPid(hit, &value) == .success { owner = value }
+        return visibility.failure(status, owner: owner, dock: pid, at: now, transition: transition)
+    }
+
     func read(pid: pid_t, screens: [CGRect], edge: Edge, running: [String: String], force: Bool,
-              discoveryInterval: Double, menuTransition: Bool = false) -> Observation {
+              discoveryInterval: Double, transition: Bool = false, checkVisibility: Bool = false) -> Observation {
         let now = ProcessInfo.processInfo.systemUptime
-        // Defer only the periodic inventory while Dock is building a menu.
+        // A previous positive hit must not survive a desktop change, even if
+        // its first read sees an off-screen or temporarily invalid icon.
+        if checkVisibility || force || pid != lastPID { visibility.invalidate() }
+        // Defer only the periodic inventory during menu and Space transitions.
         // App events, a new Dock process and invalid AX items still take priority.
-        let periodic = !menuTransition && now - lastDiscovery >= discoveryInterval
-        if force || pid != lastPID || targets.isEmpty || !lastDiscovery.isFinite || periodic {
-            guard discover(pid, running: running) else { return .unavailable }
+        let required = force || pid != lastPID || targets.isEmpty || !lastDiscovery.isFinite
+        let age = now - lastDiscovery
+        // When the first icon was outside every display, check it again before
+        // scanning the whole Dock. Refresh even hidden items every 30 seconds.
+        let probeFirst = !required && offscreen && age >= discoveryInterval && (transition || age < 30)
+        if required || (!transition && age >= discoveryInterval && !probeFirst) {
+            // A stale element can survive several inventories. Let the first
+            // repair run immediately, then bound retries while Dock is busy.
+            if transition && !force && pid == discoveryPID && now < retryDiscoveryAt { return .unavailable }
+            if pid != discoveryPID { visibility = DockVisibility() }
+            discoveryPID = pid
+            retryDiscoveryAt = now + 0.075
+            offscreen = false
+            guard discover(pid, running: running) else {
+                lastDiscovery = -.infinity
+                return .unavailable
+            }
             lastPID = pid
             lastDiscovery = now
         }
         var icons = [CGRect]()
         var apps = [Focus]()
+        var screen: CGRect?
+        var checkedVisibility = false
         for (item, focus) in targets {
             var raw: CFArray?
             var p = CGPoint.zero, s = CGSize.zero
             let status = AXUIElementCopyMultipleAttributeValues(item, geometry, [], &raw)
             // A busy Dock can time out without invalidating any of its items.
-            if menuTransition && status == .cannotComplete { return .unavailable }
+            if status == .cannotComplete {
+                // An overdue inventory must not depend on a hidden item that
+                // stopped responding. Repair it on the next read.
+                if probeFirst { lastDiscovery = -.infinity }
+                return .unavailable
+            }
             guard status == .success,
                   let fields = raw as? [AnyObject], fields.count == 2,
                   decode(fields[0], type: .cgPoint, into: &p),
@@ -85,30 +153,45 @@ actor DockReader {
                 return .unavailable
             }
             guard s.width >= 8, s.height >= 8 else { continue }
-            icons.append(CGRect(origin: p, size: s))
+            let icon = CGRect(origin: p, size: s)
+            let center = CGPoint(x: icon.midX, y: icon.midY)
+            if let screen {
+                // AX reads are sequential. A Dock crossing displays or hiding
+                // halfway through the row must not publish a split layout.
+                guard screen.contains(center), edge.gap(from: icon, on: screen) >= -4 else {
+                    visibility.invalidate()
+                    return .unavailable
+                }
+            } else {
+                // While watching for a full-screen exit, one off-screen icon
+                // is enough. Avoid an AX round trip for every remaining item.
+                guard let display = screens.first(where: { $0.contains(center) }),
+                      edge.gap(from: icon, on: display) >= -4 else {
+                    offscreen = true
+                    visibility.invalidate()
+                    return .hidden
+                }
+                // A timeout before this point says nothing about visibility.
+                offscreen = false
+                if probeFirst {
+                    // The Dock returned. Force exactly one fresh inventory
+                    // before publishing any of the previously hidden items.
+                    return read(pid: pid, screens: screens, edge: edge, running: running, force: true,
+                                discoveryInterval: discoveryInterval, transition: transition)
+                }
+                screen = display
+            }
+            // A launching icon can bounce far inward. Keep its mark and
+            // use the next icon at the edge to verify the Dock is visible.
+            if !checkedVisibility, let screen, edge.gap(from: icon, on: screen) <= 36 {
+                if let failure = visibilityFailure(at: center, pid: pid, now: now, transition: transition) { return failure }
+                checkedVisibility = true
+            }
+            icons.append(icon)
             apps.append(focus)
         }
-        guard let first = icons.first else { return .unavailable }
-        let center = CGPoint(x: first.midX, y: first.midY)
-        guard let screen = screens.first(where: { $0.contains(center) }) else { return .hidden }
-        let gap: CGFloat
-        switch edge {
-        case .bottom: gap = screen.maxY - first.maxY
-        case .left: gap = first.minX - screen.minX
-        case .right: gap = screen.maxX - first.maxX
-        }
-        guard (-4...36).contains(gap) else { return .hidden }
-        if force || now - lastVisibilityCheck > 0.15 {
-            let dock = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(dock, 0.12)
-            var hit: AXUIElement?
-            if AXUIElementCopyElementAtPosition(dock, Float(center.x), Float(center.y), &hit) == .success,
-               let hit {
-                var owner: pid_t = 0
-                if AXUIElementGetPid(hit, &owner) == .success, owner != pid { return .hidden }
-            }
-            lastVisibilityCheck = now
-        }
+        guard let screen, checkedVisibility else { return icons.isEmpty ? .unavailable : .hidden }
+        retryDiscoveryAt = -.infinity
         return .visible(DockRow(screen: screen, edge: edge, icons: icons), apps)
     }
 }
@@ -132,7 +215,8 @@ final class Overlay {
         panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary,
+                                    .stationary, .ignoresCycle]
     }
 
     func hide() {
@@ -151,7 +235,7 @@ final class Overlay {
 
     func show(row: DockRow, native: CGFloat, options: DotOptions, appearance: Appearance,
               apps: [Focus], front: Focus?, restyle: Bool, previous: [Int?]?,
-              projection: DockProjection?, bridgeJump: Bool) {
+              projection: DockProjection?, bridgeJump: Bool, retreat: CGFloat = 0) {
         guard let primary = NSScreen.screens.first, appearance.patches.count == row.icons.count,
               apps.count == row.icons.count else { return }
         let frame = row.panelFrame(primaryHeight: primary.frame.height)
@@ -160,7 +244,8 @@ final class Overlay {
             for layer in layers { layer.indicator.shape.removeAnimation(forKey: "position") }
             panel.setFrame(frame, display: false)
         }
-        let inset = options.inset(from: native)
+        let inset = options.inset(from: native) - retreat
+        let maskInset = native - retreat
         let applyStyle = restyle || changedScreen || layers.count != apps.count || !panel.isVisible
         let scale = panel.backingScaleFactor
         let active = applyStyle ? front?.index(in: apps) : nil
@@ -216,8 +301,8 @@ final class Overlay {
                 }
                 dot.position = position
             }
-            mask.position = horizontal ? CGPoint(x: along, y: native)
-                : CGPoint(x: row.edge == .left ? native : canvas.width - native, y: along)
+            mask.position = horizontal ? CGPoint(x: along, y: maskInset)
+                : CGPoint(x: row.edge == .left ? maskInset : canvas.width - maskInset, y: along)
             if applyStyle {
                 let ink = appearance.ink(at: i, perIcon: options.perIconContrast)
                 let style = Mark(active: active == i, edge: row.edge, ink: ink,

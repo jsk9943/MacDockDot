@@ -4,6 +4,15 @@ import Foundation
 // Global Quartz coordinates, with the origin at the upper left of the primary display.
 enum Edge: String {
     case bottom, left, right
+    static let stripDepth: CGFloat = 22
+
+    func gap(from icon: CGRect, on screen: CGRect) -> CGFloat {
+        switch self {
+        case .bottom: return screen.maxY - icon.maxY
+        case .left: return icon.minX - screen.minX
+        case .right: return screen.maxX - icon.maxX
+        }
+    }
 
     func center(of icon: CGRect, on screen: CGRect, inset: CGFloat) -> CGPoint {
         switch self {
@@ -15,7 +24,7 @@ enum Edge: String {
 
     func strip(on screen: CGRect, icons: [CGRect]) -> CGRect {
         let row = icons.reduce(CGRect.null) { $0.union($1) }
-        let depth: CGFloat = 22
+        let depth = Self.stripDepth
         switch self {
         case .bottom: return CGRect(x: row.minX, y: screen.maxY - depth, width: row.width, height: depth)
         case .left: return CGRect(x: screen.minX, y: row.minY, width: depth, height: row.height)
@@ -87,13 +96,14 @@ struct Samples {
     private let width: Int
     private let height: Int
     private let rect: CGRect
+    private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
     private static let linear = (0...255).map { value -> Double in
         let s = Double(value) / 255
         return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
     }
 
     init?(image: CGImage, rect: CGRect) {
-        guard !rect.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        guard !rect.isEmpty, let space = Self.colorSpace else { return nil }
         let w = image.width, h = image.height
         var data = [UInt8](repeating: 0, count: w * h * 4)
         let ok = data.withUnsafeMutableBytes { buffer -> Bool in
@@ -129,6 +139,7 @@ struct Samples {
     func sample(at center: CGPoint, edge: Edge) -> Double {
         let d = Self.clearance
         var values = [Double]()
+        values.reserveCapacity(18)
         let offsets: [CGFloat] = [-d - 2, -d - 1, -d, d, d + 1, d + 2]
         for along in offsets {
             for inward: CGFloat in [-1, 0, 1] {
@@ -187,7 +198,7 @@ struct Samples {
             }
         }
         guard let provider = CGDataProvider(data: Data(rgba) as CFData),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+              let space = Self.colorSpace else { return nil }
         return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: side * 4, space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
@@ -196,23 +207,27 @@ struct Samples {
 
     // Only run while the panel is hidden. Look for a small round mark common to the icons.
     func nativeInset(for row: DockRow) -> CGFloat? {
+        guard !row.icons.isEmpty else { return nil }
         var best: CGFloat?
         var bestScore = 0.032
         let edge = row.edge
+        var scores = [Double]()
+        scores.reserveCapacity(row.icons.count)
         for step in 7...32 {
             let inset = CGFloat(step) / 2
-            var scores = [Double]()
-            for p in row.centers(inset: inset) {
+            scores.removeAll(keepingCapacity: true)
+            for icon in row.icons {
+                let p = edge.center(of: icon, on: row.screen, inset: inset)
                 func sample(_ along: CGFloat, _ inward: CGFloat) -> Double {
                     light(edge.offset(p, along: along, inward: inward))
                 }
-                let sides = (sample(-4, 0) + sample(4, 0)) / 2
+                let left = sample(-4, 0), right = sample(4, 0)
+                let sides = (left + right) / 2
                 let core = (sample(0, 0) * 2 + sample(1, 0) + sample(-1, 0) + sample(0, 1) + sample(0, -1)) / 6
-                let noise = abs(sample(-4, 0) - sample(4, 0)) +
+                let noise = abs(left - right) +
                     abs(sample(0, -3) - sides) + abs(sample(0, 3) - sides)
                 scores.append(abs(core - sides) - 0.55 * noise)
             }
-            guard !scores.isEmpty else { continue }
             scores.sort()
             let score = scores[(scores.count - 1) / 2]
             if score > bestScore {
