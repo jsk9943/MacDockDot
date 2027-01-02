@@ -2,6 +2,13 @@ import AppKit
 
 @MainActor
 struct DockEnvironment {
+    private struct Display: Equatable {
+        let number: NSNumber?
+        let frame: CGRect
+        let scale: CGFloat
+    }
+
+    private var displays = [Display]()
     private(set) var nativeEnabled = true
     private(set) var edge: Edge = .bottom
     private(set) var pid: pid_t = 0
@@ -61,10 +68,18 @@ struct DockEnvironment {
         tileSize = size
         pid = dockPID
         let height = NSScreen.screens.first?.frame.height ?? 0
-        screens = NSScreen.screens.map {
-            CGRect(x: $0.frame.minX, y: height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+        let current = NSScreen.screens.map {
+            Display(number: $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+                    frame: $0.frame, scale: $0.backingScaleFactor)
+        }
+        let layoutChanged = current != displays
+        if layoutChanged {
+            displays = current
+            screens = current.map {
+                CGRect(x: $0.frame.minX, y: height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+            }
         }
         lastSettingsCheck = now
-        return changed
+        return changed || layoutChanged
     }
 }

@@ -1,0 +1,14 @@
+case,visible_before,visible_after,hidden_before,hidden_after,unavailable_before,unavailable_after,inv_before,inv_after,identity_before,identity_after,geometry_before,geometry_after,visibility_before,visibility_after
+visible,12,12,0,0,0,0,0,0,0,0,144,144,2,2
+offscreen,0,0,12,12,0,0,0,0,0,0,12,12,0,0
+hidden,0,0,12,12,0,0,0,0,0,0,12,12,12,12
+noValue-then-hidden,9,0,3,11,0,1,0,0,0,0,111,12,4,12
+invalid-then-hidden,9,0,3,11,0,1,0,0,0,0,111,12,4,12
+timeout-then-hidden,0,0,11,11,1,1,0,0,0,0,12,12,12,12
+no-apps-cold,0,0,0,0,12,12,12,3,288,72,0,0,0,0
+new-PID-then-change,0,0,0,0,12,12,12,3,288,72,0,0,0,0
+pid-error-then-hidden,9,0,3,11,0,1,0,0,0,0,111,12,4,12
+repeat-noValue,12,0,0,11,0,1,0,0,0,0,144,12,2,12
+isolated-noValue,12,11,0,0,0,1,0,0,0,0,144,133,2,3
+unsupported,12,12,0,0,0,0,0,0,0,0,144,144,2,2
+split,12,0,0,0,0,12,0,0,0,0,144,24,2,12

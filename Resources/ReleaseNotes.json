@@ -1,5 +1,45 @@
 [
   {
+    "version": "1.6.4",
+    "ko": {
+      "title": "데스크탑 전환과 전체 화면 복귀 시 인디케이터 움직임 개선",
+      "changes": [
+        "데스크탑을 연달아 전환해도 Dock이 보이는 동안에는 점과 막대가 사라지지 않고 아이콘을 따라갑니다.",
+        "전체 화면에서 돌아올 때 Dock이 늦게 나타나거나 다른 모니터에서 올라와도 해당 화면의 아이콘에 맞춰 표시 위치를 갱신합니다.",
+        "Dock을 자동으로 가렸다가 다시 표시해도 인디케이터가 원래 위치로 돌아옵니다. 화면 끝에서 포인터를 멈췄을 때 늦게 나타나는 Dock도 더 빨리 감지합니다.",
+        "아이콘 하나가 튀어 올라도 다른 점의 위치는 유지됩니다. Dock이 오래 가려져 있거나 아이콘이 움직이지 않을 때는 위치 조회를 줄입니다.",
+        "자동 대비 모드에서 데스크탑을 바꾼 뒤 마우스를 계속 움직여도 새 배경에 맞게 인디케이터 색상이 갱신됩니다."
+      ]
+    },
+    "en": {
+      "title": "Smoother indicators when switching desktops and leaving full screen",
+      "changes": [
+        "Dots and bars stay with their icons while the Dock is visible, even when you switch desktops several times in a row.",
+        "When you leave full screen, indicators follow the Dock even if it returns late or appears on another display.",
+        "Indicators return to their original position after the Dock hides automatically. A delayed Dock is detected sooner when you leave the pointer at the screen edge.",
+        "A bouncing icon no longer shifts the other dots. MacDockDots checks positions less often when the Dock stays hidden or its icons stop moving.",
+        "Automatic contrast adjusts to the new desktop even if you keep moving the pointer."
+      ]
+    }
+  },
+  {
+    "version": "1.6.3",
+    "ko": {
+      "title": "배경화면 변경 후 인디케이터 잔상 개선",
+      "changes": [
+        "자동 대비 모드에서 배경화면을 바꾸면 점이나 막대 주변에 이전 배경색이 둥글게 남던 현상을 줄였습니다.",
+        "배경화면 변경을 감지하면 Dock 주변을 짧은 간격으로 다시 측정합니다. 전환이 끝나면 기존 측정 주기로 돌아갑니다."
+      ]
+    },
+    "en": {
+      "title": "Faster indicator refresh after wallpaper changes",
+      "changes": [
+        "In Auto Contrast, a small circle of the previous wallpaper color could linger around a dot or bar. It now clears sooner.",
+        "MacDockDots briefly samples the Dock more often when it detects a wallpaper change, then returns to its usual schedule."
+      ]
+    }
+  },
+  {
     "version": "1.6.2",
     "ko": {
       "title": "Dock 메뉴를 열고 닫을 때 표시 위치 개선",

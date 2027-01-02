@@ -47,9 +47,10 @@ final class ContrastSampler {
 
     func invalidateBrightness() { schedule.invalidateBrightness() }
 
-    func begin(at now: Double, policy: TrackingPolicy, tracking: Bool, needsAppearance: Bool) -> Bool {
+    func begin(at now: Double, policy: TrackingPolicy, tracking: Bool, needsAppearance: Bool,
+               revealing: Bool, settled: Bool) -> Bool {
         guard !sampling, !tracking || needsAppearance || schedule.firstAttempt,
-              schedule.ready(at: now, policy: policy) else { return false }
+              schedule.ready(at: now, policy: policy, revealing: revealing, settled: settled) else { return false }
         sampling = true
         schedule.started(at: now)
         return true

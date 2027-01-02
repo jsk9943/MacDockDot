@@ -573,6 +573,31 @@ check(menuImage.tiffRepresentation != nil, "menu icon renders")
 let iconFile = NSImage(contentsOfFile: "Resources/AppIcon.icns")
 let sizes = iconFile?.representations.filter { $0.pixelsWide == $0.pixelsHigh }.map(\.pixelsWide).sorted()
 check(sizes == [16, 32, 32, 64, 128, 256, 256, 512, 512, 1024], "all standard and retina icon sizes")
+
+var visibility = DockVisibility()
+check(visibility.failure(.success, owner: 1, dock: 1, at: 1) == nil &&
+      !visibility.needsProbe(at: 1.1) && visibility.needsProbe(at: 1.16), "only reuse a recent Dock hit")
+visibility.invalidate()
+check(visibility.needsProbe(at: 1.02), "discard a positive hit on a Space change")
+for status: AXError in [.invalidUIElement, .cannotComplete, .success, .noValue] {
+    guard case .unavailable? = visibility.failure(status, owner: nil, dock: 1, at: 2) else {
+        fatalError("unverified owner treated as visible")
+    }
+    check(visibility.needsProbe(at: 2.01), "never cache a failed hit test")
+}
+guard case .hidden? = visibility.failure(.noValue, owner: nil, dock: 1, at: 2.02),
+      case .hidden? = visibility.failure(.success, owner: 5, dock: 1, at: 2.04) else {
+    fatalError("repeated misses or another owner must hide the indicators")
+}
+check(visibility.needsProbe(at: 2.05) && visibility.failure(.success, owner: 1, dock: 1, at: 2.05) == nil,
+      "check for recovery immediately")
+check(visibility.failure(.notImplemented, owner: nil, dock: 1, at: 3) == nil &&
+      !visibility.needsProbe(at: 3.1), "avoid repeating unsupported hit tests on every frame")
+check(visibility.failure(.success, owner: 1, dock: 1, at: 4, transition: true) == nil &&
+      !visibility.needsProbe(at: 4.05) && visibility.needsProbe(at: 4.08),
+      "recheck ownership sooner during a transition")
+check(visibility.failure(.notImplemented, owner: nil, dock: 1, at: 5, transition: true) == nil &&
+      !visibility.needsProbe(at: 5.1), "unsupported hit tests keep the normal cadence")
 // Launch notification before the icon appears, followed by a layout shift.
 // Both notifications share a deadline. Mouse movement has its own lifetime.
 var motion = DockMotion()
@@ -602,18 +627,113 @@ motion.finish()
 motion.menuChanged(at: 12)
 check(motion.tracking(at: 12) && !motion.tracking(at: 12.51), "closing a long-lived menu restarts tracking")
 check(motion.deadline == 0 && !motion.needsDiscovery(at: 13), "menu activity does not simulate an app launch")
-check(!motion.menuSettled(at: 12.1) && motion.menuSettled(at: 12.15), "only throttle a stationary menu after the initial frames")
+check(!motion.transitionSettled(at: 12.1) && motion.transitionSettled(at: 12.15), "only throttle a stationary menu after the initial frames")
 motion.moved(at: 12.16)
-check(!motion.menuSettled(at: 12.2) && motion.menuSettled(at: 12.27), "late movement restores full cadence")
+check(!motion.transitionSettled(at: 12.2) && motion.transitionSettled(at: 12.27), "late movement restores full cadence")
 motion.menuChanged(at: 12.28)
-check(!motion.menuSettled(at: 12.3), "rapid dismissal restores full cadence")
+check(!motion.transitionSettled(at: 12.3), "rapid dismissal restores full cadence")
 motion.pointerMoved(at: 12.31)
-check(!motion.menuSettled(at: 12.5), "keep tracking pointer sweeps during a menu transition")
+check(!motion.transitionSettled(at: 12.5), "keep tracking pointer sweeps during a menu transition")
 motion.finish()
 check(!motion.menuTransition(at: 12.51), "teardown cancels menu tracking")
 
+motion.spaceChanged(at: 15)
+check(motion.tracking(at: 15.05) && motion.transitionInterval(at: 15.05) == 0, "full cadence on Space change")
+check(motion.transitionInterval(at: 15.3) > 0 && !motion.transitionSettled(at: 15.8) &&
+      motion.transitionSettled(at: 15.87), "throttle reads before the wallpaper settles")
+motion.moved(at: 15.7)
+check(motion.transitionInterval(at: 15.72) == 0, "restore cadence when the Dock returns")
+motion.spaceChanged(at: 15.75)
+check(!motion.transitionSettled(at: 15.88) && motion.tracking(at: 16.4) &&
+      !motion.tracking(at: 16.66), "last Space in a burst sets a bounded deadline")
+check(!motion.needsDiscovery(at: 17) && motion.deadline == 0, "Space changes do not trigger app reflow")
+motion.appEvent(at: 18)
+motion.spaceChanged(at: 18.1)
+check(motion.needsDiscovery(at: 18.3) && !motion.transitionSettled(at: 18.4), "preserve concurrent app launch")
+motion.finish()
+check(!motion.tracking(at: 18.5) && !motion.spaceTransition(at: 18.5), "cancel Space tracking on reset")
+motion.spaceChanged(at: 20)
+motion.spaceChanged(at: 20.15)
+check(motion.transitionInterval(at: 20.16) > 0, "stationary swipes share a polling budget")
+motion.dockMissing(at: 20.35)
+motion.dockMissing(at: 21.1)
+check(motion.tracking(at: 21.15) && !motion.tracking(at: 21.36), "late reveal watch has a fixed upper bound")
+motion.spaceChanged(at: 23)
+for i in 1...19 { motion.moved(at: 23 + Double(i) * 0.1) }
+check(motion.tracking(at: 24.93) && motion.transitionInterval(at: 24.93) >= 0.08 &&
+      !motion.transitionSettled(at: 24.93), "economical tracking through a long slide")
+for i in 20...29 { motion.moved(at: 23 + Double(i) * 0.1) }
+check(!motion.tracking(at: 26.01), "even endless movement has a hard cap")
+motion.finish()
+motion.moved(at: 26.02)
+check(!motion.tracking(at: 26.05) && motion.needsSlideCheck(at: 26.05) &&
+      !motion.needsSlideCheck(at: 26.13), "sparse slide checks stop when the icons do")
+motion.moved(at: 28.01)
+check(!motion.needsSlideCheck(at: 28.03), "sparse confirmation has a hard cap")
+
+var returning = DockMotion()
+returning.spaceChanged(at: 30)
+returning.dockMissing(at: 30.1)
+returning.finish()
+check(returning.hiddenInterval(at: 31.21, policy: policy(true)) == 0, "late Dock uses the next ordinary tick")
+returning.moved(at: 31.25)
+check(returning.spaceTransition(at: 31.31) && !returning.tracking(at: 31.41), "last read can start a short slide")
+returning.finish()
+check(returning.hiddenInterval(at: 32.1, policy: policy()) == 1 &&
+      returning.hiddenInterval(at: 93, policy: policy(true)) == 6, "back off only after a sustained hide")
+returning.pointerMoved(at: 94)
+check(returning.canThrottlePointer(at: 94.01), "distant cursor on a stationary row")
+returning.moved(at: 94.04)
+check(!returning.canThrottlePointer(at: 94.05), "restore full cadence when icons move")
+returning.spaceChanged(at: 95)
+returning.pointerMoved(at: 95.8)
+check(!returning.canThrottlePointer(at: 95.87) && returning.transitionSettled(at: 95.87),
+      "refresh stable colors even while the pointer keeps the display link running")
+
+var edgeProbe = DockMotion()
+_ = edgeProbe.hiddenInterval(at: 1, policy: policy())
+edgeProbe.pointerMoved(at: 81, nearEdge: true)
+check(edgeProbe.tracking(at: 81.4) && edgeProbe.transitionInterval(at: 81.4) == 0.08 &&
+      edgeProbe.hiddenInterval(at: 81.4, policy: policy(true)) == 0,
+      "a stationary pointer at the edge can reveal a long-hidden Dock")
+check(!edgeProbe.tracking(at: 81.91) && edgeProbe.hiddenInterval(at: 81.91, policy: policy(true)) == 6,
+      "bound the extra checks and restore idle backoff")
+edgeProbe.pointerMoved(at: 82, nearEdge: true)
+edgeProbe.leftEdge(at: 82.1)
+check(!edgeProbe.tracking(at: 82.4), "a pointer leaving the edge cancels the probes")
+edgeProbe.pointerMoved(at: 83, nearEdge: true)
+edgeProbe.moved(at: 83.42)
+check(!edgeProbe.tracking(at: 83.43) && edgeProbe.transitionInterval(at: 83.43) == 0,
+      "ordinary reveal tracking takes over on the first visible frame")
+edgeProbe.leftEdge(at: 83.45)
+check(edgeProbe.tracking(at: 83.9) && edgeProbe.transitionInterval(at: 83.9) == 0.08 &&
+      !edgeProbe.tracking(at: 84.1), "watch briefly for a delayed hide after the pointer leaves")
+_ = edgeProbe.hiddenInterval(at: 83.95, policy: policy())
+check(!edgeProbe.tracking(at: 83.96), "a confirmed hide ends the exit probes")
+edgeProbe.finish()
+check(!edgeProbe.tracking(at: 84.2), "no leftover edge probes after teardown")
+
+var autoHide = DockMotion()
+autoHide.followReveal(at: 10, partial: false)
+autoHide.moved(at: 10)
+check(autoHide.tracking(at: 10.12) && !autoHide.tracking(at: 10.15), "short check for a stationary reveal")
+autoHide.followReveal(at: 11, partial: true)
+autoHide.moved(at: 11)
+check(!autoHide.movingAfterReveal(at: 11.01), "first visible row can be sampled")
+autoHide.moved(at: 11.2)
+check(autoHide.movingAfterReveal(at: 11.22) && !autoHide.movingAfterReveal(at: 11.25),
+      "retry contrast once the returning row stops")
+for i in 3...9 { autoHide.moved(at: 11 + Double(i) * 0.1) }
+check(autoHide.tracking(at: 11.94) && !autoHide.tracking(at: 11.96), "movement cannot extend auto-hide indefinitely")
+
 for side in [Edge.bottom, .left, .right] {
-    let base = DockRow(screen: screen, edge: side, icons: normal.icons)
+    let icons = normal.icons.map { icon -> CGRect in
+        let p = side.center(of: icon, on: screen, inset: 26)
+        let along = side == .bottom ? p.x : screen.minY + (icon.midX - screen.minX)
+        return CGRect(x: (side == .bottom ? along : p.x) - 24, y: (side == .bottom ? p.y : along) - 24,
+                      width: 48, height: 48)
+    }
+    let base = DockRow(screen: screen, edge: side, icons: icons)
     func shifted(_ distance: CGFloat, _ bounce: CGFloat) -> DockRow {
         let x = side == .bottom ? distance : bounce
         let y = side == .bottom ? bounce : distance
@@ -622,6 +742,61 @@ for side in [Edge.bottom, .left, .right] {
     check(!shifted(0.2, 20).moved(from: base), "ignore bounce and noise on \(side)")
     check(shifted(0.5, 0).moved(from: base), "half-point motion on \(side)")
     check(shifted(-22, 0).moved(from: base), "existing apps shift on \(side)")
+    check(shifted(3, 0).canReuseRevealSample(from: base), "short slide reuses only initial colors on \(side)")
+    check(shifted(9, 0).canReuseRevealSample(from: base), "consistent motion within the same icon on \(side)")
+    let reflow = DockRow(screen: screen, edge: side, icons: [shifted(9, 0).icons[0], base.icons[1]])
+    check(!reflow.canReuseRevealSample(from: base), "do not treat one moving icon as a slide on \(side)")
+    check(!shifted(14, 0).canReuseRevealSample(from: base) && !shifted(0, 2).canReuseRevealSample(from: base),
+          "reject distant colors or a changed Dock inset on \(side)")
+
+    let outward: CGFloat = side == .left ? -1 : 1
+    let away = shifted(0, 4 * outward)
+    var hiding = DockAlignment()
+    _ = hiding.update(base, switchingSpaces: false, at: 1)
+    let split = DockRow(screen: screen, edge: side, icons: [base.icons[0], away.icons[1]])
+    check(!hiding.update(split, switchingSpaces: false, at: 1.01),
+          "one icon cannot start auto-hide on \(side)")
+    check(hiding.update(shifted(0, 2 * outward), switchingSpaces: false, at: 1.02) && hiding.retreat == 2,
+          "follow the row even before the first Space notification on \(side)")
+    check(hiding.update(away, switchingSpaces: false, at: 1.04) && hiding.retreat == 4,
+          "keep the original rest position through auto-hide on \(side)")
+    check(!hiding.update(away, switchingSpaces: true, at: 3) && hiding.retreat == 4 &&
+          hiding.update(base, switchingSpaces: true, at: 3.03) && hiding.retreat == 0,
+          "a hidden row cannot change the native-dot baseline on \(side)")
+    _ = hiding.update(away, switchingSpaces: false, at: 4)
+    check(hiding.update(away, switchingSpaces: false, at: 4.2) && hiding.retreat == 0 &&
+          !hiding.update(away, switchingSpaces: true, at: 5),
+          "accept a lasting Dock layout change on \(side)")
+    var alignment = DockAlignment()
+    check(!alignment.update(base, switchingSpaces: false), "learn rest position on \(side)")
+    let bounce = DockRow(screen: screen, edge: side, icons: [base.icons[0], away.icons[1]])
+    check(!alignment.update(bounce, switchingSpaces: true), "ignore one bouncing icon on \(side)")
+    check(alignment.update(away, switchingSpaces: true) && alignment.retreat == 4, "follow Dock on \(side)")
+    let exception = DockRow(screen: screen, edge: side, icons: away.icons + [shifted(0, -8 * outward).icons[0]])
+    check(!alignment.update(exception, switchingSpaces: true) && alignment.retreat == 4,
+          "one bouncing icon must not move the entire sliding row on \(side)")
+    check(!alignment.update(away, switchingSpaces: true), "no cumulative drift on \(side)")
+    check(alignment.update(shifted(10, outward), switchingSpaces: true) && alignment.retreat == 1,
+          "follow the returning row on both axes on \(side)")
+    check(alignment.update(base, switchingSpaces: true) && alignment.retreat == 0, "settle on \(side)")
+    let foreign = DockRow(screen: screen.offsetBy(dx: 5, dy: 5), edge: side, icons: away.icons)
+    check(!alignment.update(foreign, switchingSpaces: true), "never reuse the old screen's alignment")
+    check(!foreign.canReuseRevealSample(from: away), "reject first colors from another screen")
+    var calibration = DockAlignment()
+    _ = calibration.update(away, switchingSpaces: true, calibrate: true, at: 1)
+    _ = calibration.update(base, switchingSpaces: true, at: 1.03)
+    _ = calibration.update(base, switchingSpaces: true, at: 1.06)
+    check(calibration.calibrating && !calibration.knows(base), "wait for a stable inset on \(side)")
+    _ = calibration.update(base, switchingSpaces: true, at: 1.08)
+    check(!calibration.calibrating && calibration.knows(base) &&
+          calibration.update(away, switchingSpaces: true, at: 1.1) && calibration.retreat == 4,
+          "new display learns the final inset on \(side)")
+    _ = calibration.update(away, switchingSpaces: true, calibrate: true, at: 2)
+    for i in 1...48 {
+        _ = calibration.update(i % 2 == 0 ? away : base, switchingSpaces: true, at: 2 + Double(i) * 0.02)
+        if i == 20 { check(calibration.calibrating, "don't sample a continuing 400ms reveal on \(side)") }
+    }
+    check(!calibration.calibrating, "bound an unstable first inset on \(side)")
 }
 
 let editor = Focus(path: "/Example/Editor.app", bundleID: "test.editor")
@@ -663,6 +838,18 @@ check(cadence.ready(at: 0, policy: policy()), "first capture immediate")
 cadence.started(at: 0)
 cadence.invalidateBrightness()
 check(!cadence.ready(at: 0.5, policy: policy()), "movement respects minimum capture delay")
+var reveal = cadence
+check(!reveal.ready(at: 0.1, policy: policy(), revealing: true) &&
+      reveal.ready(at: 0.13, policy: policy(), revealing: true), "retry missing first appearance")
+reveal.started(at: 0.13)
+check(!reveal.ready(at: 0.5, policy: policy(), revealing: true), "never retry continuously during a swipe")
+var stopped = reveal
+check(!stopped.ready(at: 0.2, policy: policy(), revealing: true, settled: true) &&
+      stopped.ready(at: 0.26, policy: policy(), revealing: true, settled: true), "allow a single settled capture")
+stopped.started(at: 0.26)
+check(!stopped.ready(at: 0.51, policy: policy(), revealing: true, settled: true), "retry budget does not renew itself")
+reveal.failed(at: 0.54)
+check(!reveal.ready(at: 1.5, policy: policy(), revealing: true), "reveal respects capture failure backoff")
 for _ in 0...6 { cadence.succeeded([0.1, 0.5]) }
 check(!cadence.ready(at: 11, policy: policy()) && cadence.ready(at: 12, policy: policy()), "stable sample interval")
 check(!cadence.ready(at: 19, policy: policy(true)) && cadence.ready(at: 20, policy: policy(true)), "low power interval")
